@@ -474,8 +474,18 @@ fn render_value(v: &wscript_std::DynValue) -> Result<String, Diag> {
         }
         DynValue::Null => "none".into(),
         DynValue::Map(entries) => {
+            if entries.is_empty() {
+                return Err(Diag::bare(
+                    "cannot render an empty map in a scenario property: WCL has no empty record literal",
+                ));
+            }
             let mut fields = Vec::new();
             for (key, value) in entries {
+                if wcl_lang::is_keyword(key) {
+                    return Err(Diag::bare(format!(
+                        "scenario map key {key:?} is a reserved WCL keyword"
+                    )));
+                }
                 if !crate::engine::vars::is_identifier(key) {
                     return Err(Diag::bare(format!(
                         "scenario map key {key:?} must be a WCL identifier"
