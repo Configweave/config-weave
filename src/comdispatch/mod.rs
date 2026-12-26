@@ -30,6 +30,8 @@ use windows::core::{BSTR, GUID, HSTRING, IUnknown, Interface, PCWSTR};
 
 use wscript_std::DynValue;
 
+use crate::hostapi::com::enumeration::{Next, classify};
+
 /// A marshalled COM result: plain data or a nested object.
 pub enum ComValue {
     Data(DynValue),
@@ -186,7 +188,8 @@ pub fn call_method(disp: &IDispatch, name: &str, args: &[DynValue]) -> Result<Co
     invoke(disp, name, DISPATCH_METHOD, args)
 }
 
-/// Enumerate a COM collection via DISPID_NEWENUM / IEnumVARIANT.
+/// Enumerate a COM collection via DISPID_NEWENUM / IEnumVARIANT. A failure
+/// partway is an `Err`, never a short list.
 pub fn enumerate(disp: &IDispatch) -> Result<Vec<ComValue>, String> {
     let mut result = invoke_raw(
         disp,
@@ -219,8 +222,15 @@ pub fn enumerate(disp: &IDispatch) -> Result<Vec<ComValue>, String> {
         let mut chunk = [VARIANT::default()];
         let mut fetched = 0u32;
         let hr = unsafe { enumerator.Next(&mut chunk, &mut fetched) };
-        if hr.is_err() || fetched == 0 {
-            break;
+        match classify(hr.0, fetched) {
+            Next::Item => {}
+            Next::Done => break,
+            Next::Fail => {
+                return Err(hr_err(
+                    "reading the next item of the collection",
+                    windows::core::Error::from(hr),
+                ));
+            }
         }
         let item = variant_to_com(&chunk[0]);
         unsafe {

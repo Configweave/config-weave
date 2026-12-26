@@ -718,7 +718,7 @@ single-threaded apartments by the engine. Arguments and results cross as
 |---|---|---|
 | `create` | `com::create(progid: string) -> Result[ComObject, string]` | from a ProgID such as `WScript.Shell` |
 | `get_object` | `com::get_object(name: string) -> Result[ComObject, string]` | binds a moniker (`winmgmts://./root/cimv2`) or a running object, as `GetObject` does |
-| `wmi_query` | `com::wmi_query(query: string) -> Result[Value, string]` | WQL against `root\cimv2`; a `Value::List` of `Value::Map`, one per row, keyed by property name |
+| `wmi_query` | `com::wmi_query(query: string) -> Result[Value, string]` | WQL against `root\cimv2`; a `Value::List` of `Value::Map`, one per row, keyed by property name; empty when nothing matches; `Err` when WMI rejects the query or a row cannot be read, never a partial list |
 
 ### ComObject
 
@@ -739,7 +739,7 @@ that returns plain data is an `Err`.
 | `set` | `(name: string, value: Value) -> Result[unit, string]` | write a property |
 | `call` | `(name: string, args: List[Value]) -> Result[Value, string]` | invoke a method returning data |
 | `call_object` | `(name: string, args: List[Value]) -> Result[ComObject, string]` | invoke a method returning an object |
-| `items` | `() -> Result[List[ComObject], string]` | enumerate a collection |
+| `items` | `() -> Result[List[ComObject], string]` | enumerate a collection; a failure partway is an `Err` |
 
 ## testlab (scenario scripts only)
 

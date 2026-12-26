@@ -21,7 +21,7 @@ main:
 
 # Everything a change must pass before it can merge
 [group('ci')]
-check: lint fmt-check test
+check: lint windows fmt-check test
 
 # Lint the workspace, tests and benches included
 [group('ci')]
@@ -29,6 +29,13 @@ lint: require-clippy
 	# --all-targets so tests and benches are linted too — without it a lint
 	# in test code only surfaces after a push.
 	cargo clippy --all-targets -- -D warnings
+
+# Compile and lint the Windows code (`cfg(windows)`), tests included
+[group('ci')]
+windows: require-clippy require-windows-target
+	# The other parts build for the host only, so without this an error in
+	# Windows code first shows in the release build. Nothing is linked or run.
+	cargo clippy --all-targets --target x86_64-pc-windows-gnu -- -D warnings
 
 # Check formatting, rewriting nothing
 [group('ci')]
