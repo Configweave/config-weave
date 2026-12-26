@@ -284,10 +284,19 @@ mod tests {
     fn hides_every_way_to_write_the_argument() {
         for (source, want) in [
             (r#"secret("a\"b\\") + "c""#, r#"secret("***") + "c""#),
-            (r#"secret("a", ("b"), "c")"#, r#"secret("***", ("***"), "***")"#),
+            (
+                r#"secret("a", ("b"), "c")"#,
+                r#"secret("***", ("***"), "***")"#,
+            ),
             (r#"secret($"a${f("b}")}c")"#, r#"secret($"***")"#),
-            ("secret // why\n (\n\"é\" # was \"b)\"\n)", "secret // why\n (\n\"***\" ***\n)"),
-            ("secret(<<'PEM'\none\n\ntwo\n  PEM\n) \"x\"", "secret(<<'PEM'\n***\n\n***\n  PEM\n) \"x\""),
+            (
+                "secret // why\n (\n\"é\" # was \"b)\"\n)",
+                "secret // why\n (\n\"***\" ***\n)",
+            ),
+            (
+                "secret(<<'PEM'\none\n\ntwo\n  PEM\n) \"x\"",
+                "secret(<<'PEM'\n***\n\n***\n  PEM\n) \"x\"",
+            ),
         ] {
             assert_eq!(masked(source), want, "{source}");
         }
@@ -298,7 +307,10 @@ mod tests {
         for (source, want) in [
             ("secret(\"hunter2\nb = 1", "secret(\"***\nb = 1"),
             ("secret(\"hunter2\\", "secret(\"***"),
-            ("secret(\"hunter2\"\nb = \"x\"", "secret(\"***\"\nb = \"***\""),
+            (
+                "secret(\"hunter2\"\nb = \"x\"",
+                "secret(\"***\"\nb = \"***\"",
+            ),
             ("secret(<<PEM\nhunter2", "secret(<<PEM\n***"),
         ] {
             assert_eq!(masked(source), want, "{source}");

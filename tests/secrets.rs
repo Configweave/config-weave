@@ -233,10 +233,7 @@ fn the_unencrypted_secret_error_does_not_quote_the_value() {
             assert!(!out.contains("zq7"), "{out}");
         }
         let (_, _, stderr) = run_in(dir.path(), &["validate", "."]);
-        assert!(
-            stderr.contains("db_password = secret(\"***\")"),
-            "{stderr}"
-        );
+        assert!(stderr.contains("db_password = secret(\"***\")"), "{stderr}");
     }
 
     for reach in REACHES {
