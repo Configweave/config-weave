@@ -317,7 +317,8 @@ pub fn load_var_file(path: &Path, secret: bool) -> Result<Vec<(String, Value)>, 
         return Err(unexpected);
     }
 
-    let scratch = Document::open("", "<var-file>").map_err(|e| report(vec![Diag::from_parse(e)]))?;
+    let scratch =
+        Document::open("", "<var-file>").map_err(|e| report(vec![Diag::from_parse(e)]))?;
     let mut out = Vec::new();
     let mut diags = Vec::new();
     for item in &parsed.items {
