@@ -10,8 +10,7 @@ bin_dir  := env_var("HOME") / ".local/bin"
 docs_addr      := "127.0.0.1:8280"
 pkgs_docs_addr := "127.0.0.1:8281"
 
-# Where the standard package library is checked out. Overridable, because a
-# ticket worktree (<repo>/.tree/<ticket>) has no sibling checkouts.
+# Set CONFIG_WEAVE_PKGS if the standard package library is elsewhere.
 pkgs_dir := env_var_or_default("CONFIG_WEAVE_PKGS", "../config-weave-pkgs")
 
 [default, private]
