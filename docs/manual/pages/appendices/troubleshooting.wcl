@@ -117,9 +117,19 @@ PROSE
   p <<'PROSE'
 **Symptom.** `validate`, `check`, `apply`, `test` or `docs` fails with `this secret has not been encrypted yet` and the hint `run config-weave secrets encrypt to encrypt it in place`.
 
-**Cause.** A `secret("…")` call in `playbook.wcl` still holds its plaintext. Validation scans for calls that do not carry a `CWENC1` blob, without needing a password, so a playbook whose secrets were never encrypted cannot run.
+**Cause.** A `secret("…")` call in `playbook.wcl`, or in a file it imports, still holds its plaintext. Validation scans for calls that do not carry a `CWENC1` blob, without needing a password, so a playbook whose secrets were never encrypted cannot run.
 
 **Fix.** Run `config-weave secrets encrypt` with a password supplied through `$CONFIG_WEAVE_PASSWORD`, `--password-stdin` or `--password-file`. The call is rewritten in place and nothing else in the file changes. Steps are in [Encrypt secrets in a playbook](howto_encrypt_secrets).
+PROSE
+
+  h2 "this secret() is read before the secrets are unlocked"
+
+  p <<'PROSE'
+**Symptom.** `validate`, or any command that validates, fails with `this secret() is read before the secrets are unlocked`.
+
+**Cause.** The `secret()` sits in a field that config-weave reads before it has the password: a label, a `description`, a field that shapes the plan such as `requires`, or the `default` of an `arg` or `param`. The value cannot be known there, and config-weave does not put an empty string in its place.
+
+**Fix.** Move the `secret()` to a `vars` entry, a step's `properties`, a gather's `params` or a `condition`. For a composite, pass the secret as a property of the step that invokes it. See [Variables and secrets](guide_variables).
 PROSE
 
   h2 "a run with secrets exits 2 without a prompt"
@@ -135,7 +145,7 @@ PROSE
   h2 "secret() in a package fails validation"
 
   p <<'PROSE'
-**Symptom.** A `secret("…")` call in a `package.wcl`, including inside a `test` or `scenario` block, is rejected.
+**Symptom.** A `secret("…")` call in a `package.wcl` or a file it imports, including inside a `test` or `scenario` block, is rejected.
 
 **Cause.** Packages are shared through git and cannot hold a value encrypted under one playbook's password. Tests run in disposable instances that have no password at all.
 

@@ -42,7 +42,7 @@ PROSE
   h2 "Encrypted values"
 
   p <<'PROSE'
-A value that must not be committed in the clear is written as `secret("...")`. It is a WCL builtin rather than a block, so it works anywhere an expression does: a `vars` entry, a step's `properties`, a gather's `params`, a `condition`.
+A value that must not be committed in the clear is written as `secret("...")`. It is a WCL builtin rather than a block, so it works anywhere an expression does: a `vars` entry, a step's `properties`, a gather's `params`, a `condition`. It also works the same in every file the playbook imports, at any depth. Everything below that speaks of the playbook means `playbook.wcl` and those files.
 PROSE
 
   code wcl {
@@ -81,21 +81,23 @@ PROSE
 
   callout "An un-encrypted secret fails validation" {
     kind = :error
-    body = "`secret(\"plaintext\")` is a hard error from `check`, `apply`, `validate`, `test` and `docs`. You cannot run a playbook whose secrets were never encrypted. The message names `config-weave secrets encrypt` as the fix. Whether a value is encrypted is decided by a syntactic scan of the file, so the error needs no password."
+    body = "`secret(\"plaintext\")` is a hard error from `check`, `apply`, `validate`, `test` and `docs`. You cannot run a playbook whose secrets were never encrypted. The message names `config-weave secrets encrypt` as the fix. Whether a value is encrypted is decided by a syntactic scan of `playbook.wcl` and every file it imports, so the error needs no password."
   }
 
   p <<'PROSE'
-`validate` and `docs` never need a password. During loading the builtin returns an empty string placeholder, which is enough to type-check a secret as the string it always is.
+`validate` and `docs` never need a password. A property written as `secret("…")` alone is type-checked as the string it always is; a property that computes with a secret, or reads a variable that holds one, is checked at run time.
+
+Until the password is known, evaluating a `secret()` is an error, never an empty string. Some fields are read that early: labels, `description`, `resource`, `requires` and the other fields that shape the plan, and the `default` of an `arg` or `param`. A `secret()` in one of them fails validation. Put the secret in a `vars` entry, a property, a gather param or a condition instead.
 PROSE
 
   p <<'PROSE'
-`secret()` is playbook-only. Using it in a `package.wcl` is a validation error, because packages are shared through git and cannot hold a value encrypted under one playbook's password. That rule also covers `test` and `scenario` blocks, which live in packages and run in disposable instances with no password.
+`secret()` is playbook-only. Using it in a `package.wcl`, or in a file one imports, is a validation error, because packages are shared through git and cannot hold a value encrypted under one playbook's password. That rule also covers `test` and `scenario` blocks, which live in packages and run in disposable instances with no password.
 PROSE
 
   h3 "One password per playbook"
 
   p <<'PROSE'
-Every secret in a file is encrypted under the same password. `secrets encrypt` decrypts every already-encrypted value before it writes anything, so a new secret can only be added by someone who can already read the existing ones. There is no stored verifier: "same password" is proven by the authenticated decryption itself. To change the password, run `config-weave secrets rekey`. It decrypts with the old password, mints a fresh salt, and re-encrypts every value, sweeping up any still-plaintext calls in the same pass. `secrets decrypt` restores the plaintext calls when you need to edit them.
+Every secret in `playbook.wcl` and the files it imports is encrypted under the same password. `secrets encrypt` decrypts every already-encrypted value before it writes anything, so a new secret can only be added by someone who can already read the existing ones. There is no stored verifier: "same password" is proven by the authenticated decryption itself. To change the password, run `config-weave secrets rekey`. It decrypts with the old password, mints a fresh salt, and re-encrypts every value, sweeping up any still-plaintext calls in the same pass. `secrets decrypt` restores the plaintext calls when you need to edit them. Each command covers all the files, and writes all of them or none. When two playbooks import the same file, they share its password: re-keying one playbook changes the shared file, so the other playbook's own secrets need the same new password.
 PROSE
 
   h3 "Decrypted values are scrubbed from output"

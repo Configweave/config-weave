@@ -40,9 +40,9 @@ before 2026-07 for that code.
 `config-weave secrets` (`src/secrets/`) encrypts values in place: an
 author writes `secret("plaintext")` anywhere an expression is legal,
 `secrets encrypt|decrypt|rekey` rewrites the call's byte span in
-`playbook.wcl` (Argon2id + XChaCha20-Poly1305, `CWENC1` blobs), and
-check/apply/test decrypt with a password from `$CONFIG_WEAVE_PASSWORD` /
-`--password-stdin` / `--password-file`. An un-encrypted `secret()` fails
+`playbook.wcl` and every file it imports (Argon2id +
+XChaCha20-Poly1305, `CWENC1` blobs), and check/apply/test decrypt
+with a password from `$CONFIG_WEAVE_PASSWORD` / `--password-stdin` / `--password-file`. An un-encrypted `secret()` fails
 validation; decrypted values are scrubbed from all output, as are the
 values of a caller-supplied `--secret-var-file`.
 A **composite** is a named, parameterised block of steps declared in a

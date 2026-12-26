@@ -25,7 +25,7 @@ PROSE
   }
 
   p <<'PROSE'
-Every field marked required is enforced by the loader, including each block's `description`. The name `weave` is reserved for the built-in package that ships inside the binary, so a `pkgs/weave/` directory is rejected. A `secret()` call anywhere in a package is a validation error: packages are shared through git and cannot hold a value encrypted under one playbook's password.
+Every field marked required is enforced by the loader, including each block's `description`. The name `weave` is reserved for the built-in package that ships inside the binary, so a `pkgs/weave/` directory is rejected. A `secret()` call anywhere in a package, or in a file it imports, is a validation error: packages are shared through git and cannot hold a value encrypted under one playbook's password.
 PROSE
 
   h2 "package"
