@@ -29,7 +29,7 @@ This is the whole surface. Every option is accepted by every subcommand; only th
 
 | Option | Value | Meaning |
 |---|---|---|
-| `--var` | `KEY=VALUE` | Override a playbook variable. Repeatable. `KEY` must be an identifier. `VALUE` is parsed as a WCL expression when it is one, otherwise taken as a plain string. |
+| `--var` | `KEY=VALUE` | Override a playbook variable. Repeatable. `KEY` must be an identifier. `VALUE` is parsed as a WCL expression when it is one, otherwise taken as a plain string. A `KEY` that is neither in `vars` nor a `gather` label still binds, but `validate`, `check` and `apply` print a warning (a `warning` event with `--events-ndjson`). |
 | `--var-file` | `PATH` | Merge a WCL file's top-level `name = value` fields into scope. Each field is evaluated on its own and cannot reference other variables. `--var` wins over `--var-file`. |
 | `--secret-var-file` | `PATH` | Like `--var-file`, but every value is secret. Each string and number in the file, including those inside lists and maps, is scrubbed from all output: reports, the event stream, diagnostics, script `log` output and `--log-file`. Values shorter than four characters are not masked. A name set in both files is an error. If the file fails to load, the error gives the count but not the text, because the text would quote the file's values. |
 | `--password-stdin` | | Read the secrets password from stdin (one line). Trailing newline stripped. |
@@ -90,12 +90,14 @@ config-weave apply [OPTIONS] <PLAYBOOK_DIR> <PLAY>
 | Option | Value | Meaning |
 |---|---|---|
 | `--events-ndjson` | | As for `check`. Combine with `--json` for a fully machine-readable run. |
-| `--continue-on-error` | | Keep dispatching after an Error instead of halting once in-flight steps finish. Without it a halt also cancels wait steps at their next pause (`not_run`). |
+| `--continue-on-error` | | Keep dispatching after an Error instead of halting once in-flight steps finish. Without it a halt also cancels wait steps at their next pause (`not_run`), and a step that is certain to fail stops the run before the first step. |
 | `--jobs` | `N` | Worker pool size. Wait steps run on their own threads and never take a worker. |
 
 ```console
 config-weave apply ./my-playbook baseline --var hostname=web01 --json > report.json
 ```
+
+Every condition and property of the play is evaluated before the first step. When a step is certain to fail (an unknown name, a wrong type through a variable), the run stops there and changes nothing: that step is `error`, the others `not_run`, exit 1. A failure that depends on a gathered value does not stop the run, because an earlier step can create what the gatherer did not find.
 
 Exit: 0 when every step is `configured`, `already_configured` or `skipped`. 1 when any step ended in Error (including a re-check disagreement and a wait step that timed out). 2 when validation failed, a variable or password could not be resolved, or the play does not exist. 3 when a step returned RebootRequired and no step errored: the play halted, later steps report `not run`; reboot and run `apply` again to resume through the DAG. Error takes priority over reboot.
 
@@ -127,7 +129,7 @@ Exit: 0 when the playbook loaded. 2 when it could not be parsed or failed a load
 
 ## validate
 
-Runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of `check`, `apply`, `test` and `docs`. Validation is platform independent.
+Runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of `check`, `apply`, `test` and `docs`, except the last stage: only `validate` reports unknown names in every play. Validation is platform independent.
 
 ```console
 config-weave validate [OPTIONS] <PLAYBOOK_DIR>
@@ -137,7 +139,7 @@ config-weave validate [OPTIONS] <PLAYBOOK_DIR>
 |---|---|
 | `PLAYBOOK_DIR` | The playbook directory. |
 
-`--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. Variable and password options are accepted but not consulted.
+`--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables; the password options are not consulted.
 
 ```console
 config-weave validate ./my-playbook
@@ -301,9 +303,9 @@ This is the whole subcommand set.
 
 | Subcommand | Synopsis | Meaning |
 |---|---|---|
-| `add` | `pkg add <PACKAGE>` | Sync every registered repo, find the first (in registration order) whose packages root holds `<PACKAGE>/package.wcl`, copy it to `pkgs/<PACKAGE>`, record the repo's head commit. Other repos holding it are reported as shadowed. Copy skips `.git`, `node_modules`, `target`, `.vmlab` and every dot-directory. Fails when already recorded, when `pkgs/<PACKAGE>` exists but was not installed by `pkg add`, on an invalid name, or when no repo holds it. |
+| `add` | `pkg add <PACKAGE>` | Sync every registered repo, find the first (in registration order) whose packages root holds `<PACKAGE>/package.wcl`, copy it to `pkgs/<PACKAGE>`, record the repo's head commit. Other repos holding it are reported as shadowed. Copy skips `.git`, `node_modules`, `target`, `.vmlab` and every dot-directory; a symlink inside the repo is copied as what it points to, one that leaves the repo is an error. Fails when already recorded, when `pkgs/<PACKAGE>` exists but was not installed by `pkg add`, on an invalid name, or when no repo holds it. |
 | `remove` | `pkg remove <PACKAGE>` | Delete `pkgs/<PACKAGE>` and its `repo.wcl` entry (entry removed even if the directory is gone). Refuses a package not installed by `pkg add`. Repositories untouched. |
-| `update` | `pkg update [PACKAGE]` | Re-sync source repos, re-copy installed packages, record the new commit. No argument updates all. `PACKAGE` must already be recorded. `pkgs/<name>` is managed: local edits are lost when the source has moved. |
+| `update` | `pkg update [PACKAGE]` | Re-sync source repos, re-copy installed packages, record the new commit. No argument updates all. `PACKAGE` must already be recorded. `pkgs/<name>` is managed: local edits are lost when the source has moved. A package that cannot be updated keeps its old files and entry; the others are still updated, exit 2. |
 | `search` | `pkg search <TERM>` | Sync every repo and print packages whose name or description contains `TERM` (case-insensitive): repo, name, description, marked `[installed]` or `[installed from <repo>]`. |
 | `repo add` | `pkg repo add [--branch <BRANCH>] [--subdir <SUBDIR>] <NAME> <URL>` | Register a repo in `repo.wcl` and sync it into `.repo-cache/<NAME>` now. `NAME` must be a valid name. `URL` is anything `git clone` accepts. `--branch`: branch to track (remote default when unset). `--subdir`: subdirectory holding the package dirs (checkout root when unset). |
 | `repo remove` | `pkg repo remove <NAME>` | Unregister a repo. Packages installed from it stay. |
@@ -317,7 +319,7 @@ config-weave pkg --dir ./my-playbook add nginx
 installed 'nginx' from 'corp' @ 3f9c2a1
 ```
 
-Exit: 0 when the operation completed, including a `search` with no matches. 2 on any error: unknown package or repo, invalid name, `repo.wcl` failing its schema, a directory that could not be copied or removed, or a `git` command the operation needed. A repo that fails to sync during `add`, `update` or `search` is a warning when the operation can still complete.
+Exit: 0 when the operation completed, including a `search` with no matches. 2 on any error: unknown package or repo, invalid name, `repo.wcl` failing its schema, a directory that could not be copied or removed, a symlink that leaves the repo, or a `git` command the operation needed. A repo that fails to sync during `add`, `update` or `search` is a warning when the operation can still complete.
 
 ## secrets
 

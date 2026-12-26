@@ -9,10 +9,13 @@
 //! so a broken repo.wcl breaks only `pkg` commands, never check/apply.
 
 mod git;
+mod install;
 mod ops;
 mod store;
 
 use std::path::{Path, PathBuf};
+
+pub use install::STAGING_PREFIX;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RepoDef {
@@ -71,29 +74,6 @@ pub fn packages_root(dir: &Path, repo: &RepoDef) -> Option<PathBuf> {
         Some(sub) => root = root.join(sub),
     }
     root.is_dir().then_some(root)
-}
-
-/// Directories never copied into an installed package.
-const EXCLUDED_DIRS: [&str; 4] = [".git", "node_modules", "target", ".vmlab"];
-
-/// Recursive copy that skips VCS/build directories and dot-dirs; never
-/// follows or recreates symlinked layouts (files are copied flat).
-fn copy_dir_filtered(src: &Path, dest: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(dest)?;
-    for entry in std::fs::read_dir(src)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        let path = entry.path();
-        if path.is_dir() {
-            if EXCLUDED_DIRS.contains(&name.as_str()) || name.starts_with('.') {
-                continue;
-            }
-            copy_dir_filtered(&path, &dest.join(&name))?;
-        } else {
-            std::fs::copy(&path, dest.join(&name))?;
-        }
-    }
-    Ok(())
 }
 
 /// Dispatch for `config-weave pkg`, called from main. Errors render

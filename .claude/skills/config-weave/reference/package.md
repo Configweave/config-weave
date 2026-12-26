@@ -391,6 +391,8 @@ Under PowerShell, end the guard with an explicit `exit 0` / `exit 1`: a script-l
 
 Runs `run` once per host and records that it ran. `check` reports `AlreadyConfigured` when the record exists. The record is keyed by `id` alone: editing `run` does not run it again, changing `id` does. The record stores an ISO timestamp and a sha256 of the script text, for forensics only. `apply` writes the record before reporting `RebootRequired`, so a reboot cannot cause a second run. A non-zero exit not listed in `reboot_on` fails the step and writes no record.
 
+Before starting the script, `apply` tests a temporary write in the record directory or opens the registry key with write access. If the script removes the directory, `apply` recreates it before saving the record.
+
 | Platform | Record location |
 | --- | --- |
 | Linux and macOS | file `/var/lib/config-weave/once/<id>` |
@@ -445,7 +447,7 @@ config-weave pkg [--dir <PLAYBOOK>] <COMMAND>
 | --- | --- |
 | `pkg add <PACKAGE>` | Syncs every registered repo, copies the first `<PACKAGE>/package.wcl` found (registration order; later matches reported as shadowed) into `pkgs/<PACKAGE>`, records the repo head commit. Fails when already recorded, when `pkgs/<PACKAGE>` exists but was not installed by `pkg add`, on an invalid name, or when no repo holds it. |
 | `pkg remove <PACKAGE>` | Deletes `pkgs/<PACKAGE>` and its `repo.wcl` entry. Refuses a package not installed by `pkg add`. |
-| `pkg update [PACKAGE]` | Re-syncs repos, re-copies installed packages (all, or one), records the new commit. |
+| `pkg update [PACKAGE]` | Re-syncs repos, re-copies installed packages (all, or one), records the new commit. A package that cannot be updated keeps its old files and entry; the others are still updated, exit 2. |
 | `pkg search <TERM>` | Syncs repos and prints packages whose name or description contains the term, case-insensitively, marking `[installed]` or `[installed from <repo>]`. |
 | `pkg repo add [--branch <B>] [--subdir <S>] <NAME> <URL>` | Registers a repo and syncs it into `.repo-cache/<NAME>`. `--branch` defaults to the remote default; `--subdir` is the checkout subdirectory holding package directories, default the root. |
 | `pkg repo remove <NAME>` | Unregisters a repo; packages installed from it stay in `pkgs/` and `repo.wcl`. |
@@ -457,7 +459,7 @@ config-weave pkg [--dir <PLAYBOOK>] <COMMAND>
 | `.repo-cache/<repo>/` | Shallow git clones of each registered repo, in the playbook directory. Add `.repo-cache/` to `.gitignore`; the command prints a reminder and never edits `.gitignore` itself. |
 | `pkgs/<name>/` (installed) | A managed directory. `pkg update` re-copies it from the source, so local edits are lost. Keep local changes in a package of your own. |
 
-Default repository: when `pkg add` or `pkg search` runs with no repository registered, the command seeds `stdlib` at `https://github.com/Configweave/config-weave-pkgs.git` with subdir `pkgs` and saves it. A `repo.wcl` listing at least one repository is respected as written. The copy skips `.git`, `node_modules`, `target`, `.vmlab` and every other dot-directory.
+Default repository: when `pkg add` or `pkg search` runs with no repository registered, the command seeds `stdlib` at `https://github.com/Configweave/config-weave-pkgs.git` with subdir `pkgs` and saves it. A `repo.wcl` listing at least one repository is respected as written. The copy skips `.git`, `node_modules`, `target`, `.vmlab` and every other dot-directory. A symlink inside the repository is copied as what it points to; one that leaves the repository is an error.
 
 ## Gotchas
 
