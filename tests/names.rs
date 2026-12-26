@@ -493,8 +493,8 @@ fn a_run_is_not_stopped_by_a_name_that_it_does_not_read() {
 #[test]
 fn an_undeclared_var_flag_gives_a_warning_and_no_error() {
     let dir = playbook(&format!(
-        "  vars {{ name = \"a\" }}\n{}",
-        play(&step("one", "one", "body = name"))
+        "  vars {{ title = \"a\" }}\n{}",
+        play(&step("one", "one", "body = title"))
     ));
     for command in [
         &["validate", "."][..],
@@ -506,12 +506,12 @@ fn an_undeclared_var_flag_gives_a_warning_and_no_error() {
             args.extend(vars);
             run_in(dir.path(), &args)
         };
-        let (code, _, stderr) = run(&["--var", "nmae=b"]);
+        let (code, _, stderr) = run(&["--var", "titel=b"]);
         assert_eq!(code, 0, "{command:?}: {stderr}");
-        assert!(stderr.contains("warning: --var nmae:"), "{stderr}");
+        assert!(stderr.contains("warning: --var titel:"), "{stderr}");
 
         // A variable and a gathered name are both declared.
-        let (code, _, stderr) = run(&["--var", "name=b", "--var", "facts={ family: \"x\" }"]);
+        let (code, _, stderr) = run(&["--var", "title=b", "--var", "facts={ family: \"x\" }"]);
         assert_eq!(code, 0, "{command:?}: {stderr}");
         assert!(!stderr.contains("warning"), "{command:?}: {stderr}");
     }
