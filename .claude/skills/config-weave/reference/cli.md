@@ -17,7 +17,7 @@ Commands:
   wscripti  Emit .wscripti interface files for the host API plus a starter wscript.toml
   init      Scaffold a skeleton playbook
   pkg       Manage packages installed from git package repositories (recorded in pkgs/repo.wcl)
-  secrets   Encrypt, decrypt or re-key the `secret("…")` values in playbook.wcl
+  secrets   Encrypt, decrypt or re-key the `secret("…")` values in playbook.wcl and the files it imports
   version   Print version information
 ```
 
@@ -153,7 +153,7 @@ Exit: 0 when clean. 2 when any stage reported an error.
 The stages run in order and all findings are reported together.
 
 1. Parse `playbook.wcl` and every `pkgs/*/package.wcl`. A WCL parse error stops here.
-2. Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names and play names are unique, and so are the names of containers with the same parent; every script file exists; every `secret()` call is encrypted.
+2. Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names and play names are unique, and so are the names of containers with the same parent; every script file exists; every `secret()` call in the playbook and the files it imports is encrypted, and none sits in a field that is read before the password is known.
 3. Schema validation: each step's `properties` and each gatherer invocation's `params` are checked against the declared `param` schema. Unknown key, missing required key, or coarse type mismatch is an error.
 4. Build the step DAG for every play, expanding composites; reject cycles and unknown `requires` targets.
 5. Compile every wscript script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The type checker enforces entry-point signatures and catches misuse of a host module.
@@ -321,7 +321,7 @@ Exit: 0 when the operation completed, including a `search` with no matches. 2 on
 
 ## secrets
 
-Encrypts, decrypts and re-keys the `secret("…")` values in `playbook.wcl` in place, rewriting only each call's byte span. Works on the raw source, so it is never blocked by the validation error an unencrypted `secret()` raises. The argument to `secret()` must be a plain string literal.
+Encrypts, decrypts and re-keys the `secret("…")` values in `playbook.wcl` and in every file it imports, in place, rewriting only each call's byte span. Follows quoted imports at any depth, including patterns such as `"./conf/*.wcl"`. If a file cannot be read, parsed or written, no file is changed. Prints one line for each file it rewrites. Works on the raw source, so it is never blocked by the validation error an unencrypted `secret()` raises. The argument to `secret()` must be a plain string literal.
 
 ```console
 config-weave secrets <COMMAND>
@@ -332,17 +332,17 @@ This is the whole subcommand set. `PLAYBOOK_DIR` defaults to `.` in all three.
 | Subcommand | Synopsis | Meaning |
 |---|---|---|
 | `encrypt` | `secrets encrypt [PLAYBOOK_DIR]` | Encrypt every plaintext `secret()` in place. When encrypted values already exist, the password is first proven against them and new blobs reuse the existing salt; otherwise a fresh salt is generated. No `secret()` calls: reports that, needs no password. All already encrypted: verifies the password, changes nothing. |
-| `decrypt` | `secrets decrypt [PLAYBOOK_DIR]` | Rewrite every encrypted value back to `secret("plaintext")`. Plaintext calls untouched. The file then fails validation until encrypted again. |
+| `decrypt` | `secrets decrypt [PLAYBOOK_DIR]` | Rewrite every encrypted value back to `secret("plaintext")`. Plaintext calls untouched. The playbook then fails validation until encrypted again. |
 | `rekey` | `secrets rekey [--new-password-file <PATH>] [PLAYBOOK_DIR]` | Decrypt every value with the current password, re-encrypt under the new one with a fresh salt. Plaintext calls are encrypted in the same pass. New password from `--new-password-file` or `$CONFIG_WEAVE_NEW_PASSWORD`, exactly one; stdin is not offered for it. The old password is only required when at least one encrypted value exists. |
 
-The current password comes from the global password options. Encrypted form: `CWENC1.<salt>.<nonce>.<ciphertext>` (URL-safe base64; 16-byte salt, 24-byte nonce, ciphertext with tag). Key derived with Argon2id, sealed with XChaCha20-Poly1305. One salt per file. A wrong password and a tampered blob are both reported as a wrong password.
+The current password comes from the global password options. Encrypted form: `CWENC1.<salt>.<nonce>.<ciphertext>` (URL-safe base64; 16-byte salt, 24-byte nonce, ciphertext with tag). Key derived with Argon2id, sealed with XChaCha20-Poly1305. One salt per playbook, imported files included. A wrong password and a tampered blob are both reported as a wrong password.
 
 ```console
 echo "$OLD" | config-weave secrets rekey ./my-playbook --password-stdin --new-password-file ./new-pw
 ./my-playbook/playbook.wcl: re-encrypted 1 secret(s) under the new password
 ```
 
-Exit: 0 when the file was rewritten or there was nothing to do. 2 when the password was missing, given twice or wrong, the new password for `rekey` was missing, a blob is malformed, `playbook.wcl` could not be parsed or written, or the directory holds no `playbook.wcl`.
+Exit: 0 when the files were rewritten or there was nothing to do. 2 when the password was missing, given twice or wrong, the new password for `rekey` was missing, a blob is malformed, `playbook.wcl` or a file it imports could not be read, parsed or written, or the directory holds no `playbook.wcl`.
 
 ## version
 
@@ -469,9 +469,10 @@ This is the whole set the source reads (`CONFIG_WEAVE_STATE_DIR` is read by the 
 | A step reports `error` with a wscript stack trace (index out of bounds, division by zero, `unwrap()` on `None`, invalid regex) | A VM fault. Faults in `check` or `apply` map to `error`. An invalid regex pattern is a fault, not an `Err`, so `?` cannot catch it. | Use `xs.get(i)`, `m.get(k)` and `match` instead of the faulting forms. Build regexes from tested literals. |
 | A script grows without bound over a long apply | wscript memory is pure reference counting with no cycle collector; mutually referencing values are never freed. | Break the cycle with `weak(x)` on one side and `w.upgrade()` (returns an `Option`) where it is read. |
 | A `registry`, `acl`, `service` or `com` call validates, then errors at run time on Linux | Every host module is registered on every platform so playbooks validate identically everywhere. Calling a foreign-platform function at run time returns an error. | Guard the step with a gatherer-fed `condition = os.family == "windows"`, or branch in the script on `sys::family()`. |
-| `this secret has not been encrypted yet`, hint `run config-weave secrets encrypt to encrypt it in place` | A `secret("…")` in `playbook.wcl` still holds plaintext. Validation scans for calls without a `CWENC1` blob and needs no password. | Run `config-weave secrets encrypt` with the password from `$CONFIG_WEAVE_PASSWORD`, `--password-stdin` or `--password-file`. |
+| `this secret has not been encrypted yet`, hint `run config-weave secrets encrypt to encrypt it in place` | A `secret("…")` in `playbook.wcl`, or in a file it imports, still holds plaintext. Validation scans for calls without a `CWENC1` blob and needs no password. | Run `config-weave secrets encrypt` with the password from `$CONFIG_WEAVE_PASSWORD`, `--password-stdin` or `--password-file`. |
+| `this secret() is read before the secrets are unlocked` | The `secret()` sits in a field read before the password is known: a label, a `description`, a field that shapes the plan such as `requires`, or the `default` of an `arg` or `param`. | Move it to a `vars` entry, a step's `properties`, a gather's `params` or a `condition`. For a composite, pass it as a property of the invoking step. |
 | `check`/`apply`/`test` on a playbook with secrets exits 2 with no prompt: missing password, or a value could not be decrypted | config-weave never prompts. Exactly one password source is required, and every value is decrypted before any step runs. | Supply the password through one of the three routes. If it is right and decryption still fails, the file was encrypted under a different password; `secrets rekey` needs the old one. |
-| `secret("…")` in a `package.wcl` (including inside a `test` or `scenario` block) is rejected | Packages are shared and cannot hold a value encrypted under one playbook's password; test instances have no password at all. | Keep the secret in the playbook's `vars` and pass it to the resource through a property. |
+| `secret("…")` in a `package.wcl` (including inside a `test` or `scenario` block), or in a file it imports, is rejected | Packages are shared and cannot hold a value encrypted under one playbook's password; test instances have no password at all. | Keep the secret in the playbook's `vars` and pass it to the resource through a property. |
 | `config-weave test` exits 2 with a message about `vmlab`, or a group errors on provisioning or the smoke test | The testlab probes `vmlab` once up front (on `PATH` or via `$CONFIG_WEAVE_VMLAB_CMD`). A container test needs a pullable OCI image. A VM test needs a template that ships the vmlab guest agent (readiness polled for 300 seconds, then three trivial execs in a row must succeed within another 300). After provisioning, a binary matched to the guest OS is copied in and `version` is run inside; an architecture or OS mismatch fails there. | Confirm `vmlab --version` works. For a VM use a template with a working agent (`x86_64/ubuntu-24.04` is known to work for apt-family). Provide a static Linux binary via `--binary`/`$CONFIG_WEAVE_TEST_BINARY`, or a Windows one via `--binary-windows`/`$CONFIG_WEAVE_TEST_BINARY_WINDOWS`. Pass `--keep` and inspect with `vmlab exec` or `vmlab console`. |
 | A resource defaulting a path to `$HOME` writes under `/` instead of `/root` in a container test | The vmlab guest agent runs commands with `HOME=/`. | Pass the home directory explicitly as a test property. |
 | A test passes alone but fails after joining a `group`, or validation rejects the group | Grouped tests run sequentially in one instance and share OS state with no reset. Members must agree on `image`/`template` and `memory`; container and VM members cannot mix. | Only group tests that target distinct state. Split tests touching the same files or services into separate groups. |

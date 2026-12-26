@@ -33,7 +33,7 @@ my-playbook/
 | Helper exports | Only the entry script exports entry points; a helper cannot supply `check` or `apply` |
 | Validation | `config-weave validate` compiles every `lib/*.ws`, imported or not |
 | Qualified names | A playbook refers to `core.file_present`, `core.os_info`, `core.site` |
-| `secret()` | A validation error anywhere in a package; packages hold no playbook-specific values |
+| `secret()` | A validation error anywhere in a package or in a file it imports; packages hold no playbook-specific values |
 
 ## Minimal complete package
 
@@ -474,5 +474,5 @@ Default repository: when `pkg add` or `pkg search` runs with no repository regis
 - `weave.command` is a probe: `resource = "weave.command"` is a validation error; use `wait_for`.
 - A probe's name cannot repeat a resource's or composite's name in the same package.
 - `weave.execute_once` ignores edits to `run`; change `id` to run again, and set `$CONFIG_WEAVE_STATE_DIR` to test without touching `/var/lib` or the registry.
-- A `secret()` call in a package is a validation error; secrets belong in the playbook.
+- A `secret()` call in a package, or in a file it imports, is a validation error; secrets belong in the playbook.
 - Local edits inside an installed `pkgs/<name>/` are overwritten by `pkg update`.

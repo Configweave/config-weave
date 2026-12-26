@@ -27,8 +27,9 @@ pub struct FieldValue {
 /// Why a field's value isn't available.
 pub enum FieldValueError {
     /// The value references a variable, which only binds after the gather
-    /// phase. Validation defers these to run time; at run time an
-    /// unresolved reference is a real failure, so the error is carried.
+    /// phase, or holds a `secret()` while no password is bound. Validation
+    /// defers these to run time; at run time either is a real failure, so
+    /// the error is carried.
     Unresolved(EvalError),
     /// WCL evaluation failed.
     Eval(EvalError),
@@ -58,6 +59,7 @@ pub fn field_value_dyn(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
         Err(e @ EvalError::UnresolvedReference { .. }) => {
             Err(FieldValueError::Unresolved(e.clone()))
         }
+        Err(e) if crate::secrets::env::is_locked(e) => Err(FieldValueError::Unresolved(e.clone())),
         Err(original) => {
             if matches!(original, EvalError::UnitWithoutType { .. })
                 && let Ok(v) = f.value_typed(DURATION_TYPE)

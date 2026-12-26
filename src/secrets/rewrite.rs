@@ -12,7 +12,7 @@
 //! result is re-parsed before it can reach disk, and the write is a
 //! temp-file + rename.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use wcl_lang::ast::Span;
 
@@ -55,15 +55,55 @@ pub fn splice(source: &str, edits: &[(Span, String)], name: &str) -> Result<Stri
     Ok(out)
 }
 
-/// Write `contents` over `path` via temp file + rename.
-pub fn write_atomic(path: &Path, contents: &str) -> Result<(), Diag> {
-    let tmp = path.with_extension("wcl.weave-tmp");
-    std::fs::write(&tmp, contents)
-        .map_err(|e| Diag::bare(format!("cannot write {}: {e}", tmp.display())))?;
-    std::fs::rename(&tmp, path).map_err(|e| {
-        let _ = std::fs::remove_file(&tmp);
-        Diag::bare(format!("cannot write {}: {e}", path.display()))
-    })
+/// One file to replace: where it is, what it holds, what it will hold.
+pub struct Rewrite<'a> {
+    pub path: &'a Path,
+    pub old: &'a str,
+    pub new: String,
+}
+
+/// Replace every file, or none. Each new text goes to a temp file next to
+/// its target first, so a file that cannot be written stops the command
+/// before any target changes. If a rename still fails after that, the
+/// files already replaced get their old text back: values under two
+/// passwords would leave a playbook that no password opens.
+pub fn write_all(files: &[Rewrite]) -> Result<(), Diag> {
+    let tmps: Vec<PathBuf> = files.iter().map(|f| tmp_path(f.path)).collect();
+    let discard = |from: usize| {
+        for tmp in &tmps[from..] {
+            let _ = std::fs::remove_file(tmp);
+        }
+    };
+    for (file, tmp) in files.iter().zip(&tmps) {
+        if let Err(e) = std::fs::write(tmp, &file.new) {
+            discard(0);
+            return Err(Diag::bare(format!("cannot write {}: {e}", tmp.display())));
+        }
+    }
+    for (i, (file, tmp)) in files.iter().zip(&tmps).enumerate() {
+        let Err(e) = std::fs::rename(tmp, file.path) else {
+            continue;
+        };
+        discard(i);
+        let mut message = format!("cannot write {}: {e}", file.path.display());
+        for done in &files[..i] {
+            if let Err(e) = std::fs::write(done.path, done.old) {
+                message.push_str(&format!(
+                    "; {} was already rewritten and could not be put back: {e}",
+                    done.path.display()
+                ));
+            }
+        }
+        return Err(Diag::bare(message));
+    }
+    Ok(())
+}
+
+/// `<name>.weave-tmp` beside `path`.
+fn tmp_path(path: &Path) -> PathBuf {
+    let mut name = path.file_name().unwrap_or_default().to_os_string();
+    name.push(".weave-tmp");
+    path.with_file_name(name)
 }
 
 /// Render a `secret("…")` call. The argument is always a quoted literal:
@@ -78,7 +118,7 @@ pub fn render_call(value: &str) -> String {
 /// there is no `\u{…}` or `\x`, so anything else goes in as raw UTF-8.
 /// `${` needs no escaping because a non-`$`-prefixed literal does not
 /// interpolate.
-fn quote(s: &str) -> String {
+pub fn quote(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
     out.push('"');
     for c in s.chars() {
@@ -161,12 +201,41 @@ mod tests {
     }
 
     #[test]
-    fn write_atomic_replaces_the_file() {
+    fn write_all_replaces_every_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("playbook.wcl");
-        std::fs::write(&path, "old").unwrap();
-        write_atomic(&path, "new").unwrap();
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
-        assert!(!path.with_extension("wcl.weave-tmp").exists());
+        let (a, b) = (dir.path().join("playbook.wcl"), dir.path().join("b.wcl"));
+        std::fs::write(&a, "old").unwrap();
+        std::fs::write(&b, "old").unwrap();
+        let rewrite = |path| Rewrite {
+            path,
+            old: "old",
+            new: "new".to_string(),
+        };
+        write_all(&[rewrite(&a), rewrite(&b)]).unwrap();
+        assert_eq!(std::fs::read_to_string(&a).unwrap(), "new");
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "new");
+        assert!(!a.with_extension("wcl.weave-tmp").exists());
+    }
+
+    #[test]
+    fn write_all_changes_nothing_when_one_file_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let good = dir.path().join("good.wcl");
+        std::fs::write(&good, "old").unwrap();
+        // The first cannot be staged, the second cannot be renamed over.
+        let no_dir = dir.path().join("missing/b.wcl");
+        let is_dir = dir.path().join("dir.wcl");
+        std::fs::create_dir_all(is_dir.join("full")).unwrap();
+        for bad in [&no_dir, &is_dir] {
+            let files = [&good, bad].map(|path| Rewrite {
+                path,
+                old: "old",
+                new: "new".to_string(),
+            });
+            assert!(write_all(&files).is_err());
+            assert_eq!(std::fs::read_to_string(&good).unwrap(), "old");
+            assert!(!tmp_path(&good).exists());
+            assert!(!tmp_path(bad).exists());
+        }
     }
 }

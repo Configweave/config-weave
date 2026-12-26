@@ -182,7 +182,8 @@ enum Command {
         #[command(subcommand)]
         action: PkgCommand,
     },
-    /// Encrypt, decrypt or re-key the `secret("…")` values in playbook.wcl.
+    /// Encrypt, decrypt or re-key the `secret("…")` values in playbook.wcl
+    /// and the files it imports.
     Secrets {
         #[command(subcommand)]
         action: SecretsCommand,
@@ -542,25 +543,19 @@ fn password_args(cli: &Cli) -> secrets::PasswordArgs {
     }
 }
 
-/// Attach a decryption context to the store when the playbook has
-/// `secret()` values. A playbook without any never asks for a password.
+/// Attach a decryption context to the store when the playbook, or a file
+/// it imports, has `secret()` values. A playbook without any never asks
+/// for a password.
 fn unlock(cli: &Cli, pb: &model::Playbook, store: VarStore) -> Result<VarStore, Vec<Diag>> {
-    let calls = secrets::scan::scan_source(&pb.source, "playbook.wcl")
-        .map_err(|e| vec![Diag::from_parse(e)])?;
-    if !secrets::needs_password(&calls) {
+    let files = secrets::sources::collect(&pb.root.join("playbook.wcl"), &pb.source).complete()?;
+    if !secrets::needs_password(&files) {
         return Ok(store);
     }
     let password = password_args(cli).resolve().map_err(|d| vec![d])?;
     let ctx = secrets::SecretCtx::new(password);
     // Verify the password now rather than when (or whether) the evaluator
     // reaches a secret — see `secrets::unlock_all`.
-    secrets::unlock_all(
-        &pb.source,
-        &pb.root.join("playbook.wcl"),
-        &calls,
-        &ctx,
-        "wrong password",
-    )?;
+    secrets::unlock_all(&files, &ctx, "wrong password")?;
     Ok(store.with_secrets(ctx))
 }
 

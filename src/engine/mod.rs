@@ -107,12 +107,13 @@ pub fn validate(pb: &Playbook) -> Vec<Diag> {
 
 /// A `secret()` still holding a plaintext, or one this feature cannot
 /// rewrite, fails validation — so a run can never silently use (or a
-/// commit ship) an un-encrypted secret.
+/// commit ship) an un-encrypted secret. Covers every file the playbook
+/// imports; one that cannot be scanned fails too, because it could hold one.
 fn validate_secrets(pb: &Playbook) -> Vec<Diag> {
-    let path = pb.root.join("playbook.wcl");
-    match crate::secrets::scan::scan_source(&pb.source, &path.display().to_string()) {
-        // A parse error here is already reported by `model::load`.
-        Err(_) => Vec::new(),
-        Ok(calls) => crate::secrets::validate_calls(&pb.source, &path, &calls),
-    }
+    let sources = crate::secrets::sources::collect(&pb.root.join("playbook.wcl"), &pb.source);
+    let calls = sources
+        .files
+        .iter()
+        .flat_map(crate::secrets::validate_calls);
+    calls.chain(sources.diags.iter().cloned()).collect()
 }
