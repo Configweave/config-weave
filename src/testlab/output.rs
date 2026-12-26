@@ -164,6 +164,18 @@ mod tests {
     }
 
     #[test]
+    fn output_tail_keeps_causes_after_an_indented_blank_line() {
+        let stderr = concat!(
+            "Error: copy failed\n\nCaused by:\n",
+            "    0: ssh failed: refused\n       \n    1: deadline has elapsed\n",
+        );
+        let expected =
+            "Error: copy failed / Caused by: / 0: ssh failed: refused / 1: deadline has elapsed";
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+    }
+
+    #[test]
     fn output_tail_stops_after_the_causes() {
         let stderr = "Error: failed\n\nCaused by:\n    0: read\n    1: timeout\nlog\n    more\n";
         let expected = "Error: failed / Caused by: / 0: read / 1: timeout";
