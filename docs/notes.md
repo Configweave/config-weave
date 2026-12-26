@@ -1027,7 +1027,8 @@ below). Bindings fixed here:
   gives the last completed attempt's exit code and output tail even if
   a later attempt times out, or says that no attempt completed. For an
   `Error:` followed by `Caused by:`, the summary keeps the headline and
-  the indented cause lines up to the first blank or unindented line.
+  the indented causes. It skips indented blank lines and stops at the
+  first unindented line.
   Each command and retry pause is limited to the time
   remaining, including when the vmlab CLI hangs. A transport failure
   counts as one more failed attempt.
