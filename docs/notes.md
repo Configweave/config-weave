@@ -1236,7 +1236,8 @@ below). Bindings fixed here:
   resource (or composite) declares `type = "symbol"` renders as `:name`,
   and one that is not a WCL identifier is refused host-side rather than
   emitted as WCL that fails to parse in the guest. Maps and lists render
-  recursively, preserving null values. A null `props` argument still
+  recursively, preserving null values. Nested map keys must be WCL
+  identifiers because record literals use bare field names. A null `props` argument still
   produces an empty properties block.
   `machine.apply(dir)`/`check(dir)` stage an authored playbook dir whole
   and run **its only play** — `config-weave apply|check` require `<PLAY>`,

@@ -450,7 +450,7 @@ fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<Strin
                 }
                 format!(":{sym}")
             }
-            _ => render_value(v),
+            _ => render_value(v)?,
         };
         out.push_str(&format!("        {k} = {rendered}\n"));
     }
@@ -458,30 +458,35 @@ fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<Strin
     Ok(out)
 }
 
-fn render_value(v: &wscript_std::DynValue) -> String {
+fn render_value(v: &wscript_std::DynValue) -> Result<String, Diag> {
     use wscript_std::DynValue;
-    match v {
+    Ok(match v {
         DynValue::String(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
         DynValue::Int(i) => i.to_string(),
         DynValue::Float(f) => f.to_string(),
         DynValue::Bool(b) => b.to_string(),
         DynValue::List(items) => {
-            let parts: Vec<String> = items.iter().map(render_value).collect();
+            let parts = items
+                .iter()
+                .map(render_value)
+                .collect::<Result<Vec<_>, _>>()?;
             format!("[{}]", parts.join(", "))
         }
         DynValue::Null => "none".into(),
         DynValue::Map(entries) => {
-            let mut fields = entries
-                .iter()
-                .map(|(key, value)| {
-                    let key = serde_json::to_string(key).expect("string key");
-                    format!("{key}: {}", render_value(value))
-                })
-                .collect::<Vec<_>>();
+            let mut fields = Vec::new();
+            for (key, value) in entries {
+                if !crate::engine::vars::is_identifier(key) {
+                    return Err(Diag::bare(format!(
+                        "scenario map key {key:?} must be a WCL identifier"
+                    )));
+                }
+                fields.push(format!("{key}: {}", render_value(value)?));
+            }
             fields.sort();
             format!("{{{}}}", fields.join(", "))
         }
-    }
+    })
 }
 
 /// WCL string literal from arbitrary text. Quotes/backslashes are
@@ -533,16 +538,18 @@ mod tests {
         use wscript_std::DynValue;
 
         let map = DynValue::Map(
-            [("a-b".into(), DynValue::List(vec![DynValue::Null]))]
+            [("items".into(), DynValue::List(vec![DynValue::Null]))]
                 .into_iter()
                 .collect(),
         );
-        let src = render_value(&map);
+        let src = render_value(&map).unwrap();
         let expr = wcl_lang::parse_expr(&src, "test.wcl").unwrap();
         let doc = wcl_lang::Document::open("", "test.wcl").unwrap();
         let value = doc.eval_expr(&expr).unwrap();
         assert_eq!(crate::convert::wcl_to_dyn(&value).unwrap(), map);
-        assert_eq!(render_value(&DynValue::Null), "none");
+        assert_eq!(render_value(&DynValue::Null).unwrap(), "none");
+        let bad = DynValue::Map([("a-b".into(), DynValue::Null)].into());
+        assert!(render_value(&bad).unwrap_err().message.contains("a-b"));
     }
 
     /// The synthesized directory must itself pass the full validation
@@ -662,9 +669,10 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
         use wscript_std::DynValue;
 
         // Scalars render to WCL literals; strings are quote-escaped.
-        assert_eq!(render_value(&DynValue::Int(42)), "42");
-        assert_eq!(render_value(&DynValue::Bool(true)), "true");
-        assert_eq!(render_value(&DynValue::String("a\"b".into())), "\"a\\\"b\"");
+        assert_eq!(render_value(&DynValue::Int(42)).unwrap(), "42");
+        assert_eq!(render_value(&DynValue::Bool(true)).unwrap(), "true");
+        let quoted = DynValue::String("a\"b".into());
+        assert_eq!(render_value(&quoted).unwrap(), "\"a\\\"b\"");
 
         // A single-key map renders a deterministic properties block.
         let mut m = HashMap::new();
