@@ -33,6 +33,11 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy, rustfmt
+          targets: x86_64-pc-windows-gnu
+
+      # The Windows check needs a C compiler for that target (ring).
+      - name: Install mingw-w64
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64
 
       - uses: Swatinem/rust-cache@v2
 
@@ -47,6 +52,9 @@ jobs:
 
       - name: Clippy
         run: just ci::lint
+
+      - name: Windows compile check
+        run: just ci::windows
 
       - name: Test
         run: just ci::test

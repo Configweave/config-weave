@@ -50,7 +50,10 @@ my-playbook/
 ## Building
 
 `just build` for a debug build, `just ci::check` for the merge bar (lint,
-format check and the test suite; `just ci::test` for the suite alone). Release
+a compile check of the Windows code, format check and the test suite;
+`just ci::test` for the suite alone). The Windows check needs
+`rustup target add x86_64-pc-windows-gnu` and a mingw-w64 C compiler
+(Debian and Ubuntu: `gcc-mingw-w64-x86-64`). Release
 artifacts for both targets (`x86_64-unknown-linux-musl`,
 `x86_64-pc-windows-gnu`) cross-build from Linux with `just release`
 (requires `cross` and a container runtime; see `Cross.toml`).

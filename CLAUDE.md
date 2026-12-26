@@ -105,9 +105,10 @@ nothing) build at all. To develop across repos, put a `[patch]` section in a
   Committing directly to `main` is allowed; run `just ci::check` first.
 - **just** as command runner: `just build` / `just release` (cross-builds both
   PRD targets + checksums). The merge bar lives in the `ci` module: `just
-  ci::check` runs the whole gate (lint, format check, tests), `just ci::lint` /
-  `ci::fmt-check` / `ci::test` run one part — `.github/workflows/ci.yml` calls
-  those recipes rather than restating their commands.
+  ci::check` runs the whole gate (lint, Windows compile check, format check,
+  tests), `just ci::lint` / `ci::windows` / `ci::fmt-check` / `ci::test` run one
+  part — `.github/workflows/ci.yml` calls those recipes rather than restating
+  their commands.
 - Releases are trailer-gated in CI (same scheme as WCL/vmlab): land a commit on
   `main` carrying a `pre-release: true` (→ vX.Y.Z-alpha) or `release: true`
   (→ vX.Y.Z) trailer; CI bumps from the last tag by conventional commits,

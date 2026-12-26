@@ -13,10 +13,12 @@ One command validates a change. It is the same gate that GitHub CI runs:
 just ci::check
 ```
 
-It runs `cargo clippy --all-targets -- -D warnings`, `cargo fmt --check`,
-`cargo test` and `cargo test -p weave-docjson` (`.just/ci/mod.just`). It needs
+It runs `cargo clippy --all-targets -- -D warnings`, the same clippy command
+with `--target x86_64-pc-windows-gnu`, `cargo fmt --check`, `cargo test` and `cargo test -p weave-docjson` (`.just/ci/mod.just`). It needs
 no sibling checkout, no vmlab and no network beyond the cargo git
-dependencies.
+dependencies. The Windows part compiles the `cfg(windows)` code and runs
+nothing. It needs the Rust target (`rustup target add x86_64-pc-windows-gnu`)
+and a C compiler for it (Debian and Ubuntu: `gcc-mingw-w64-x86-64`).
 
 - Target: `config-weave-helios-build`. The sandbox has no compilers.
   The target does not see your workspace. Check out your pushed branch on the
@@ -28,8 +30,8 @@ dependencies.
   prints. After a rebase or force push it says "the branch has diverged" and
   keeps the old commit: use a new `--path` then.
 - There is no affected-test selector: the Rust suite runs whole. A single
-  part can be run while you work (`just ci::lint`, `just ci::fmt-check`,
-  `just ci::test`), but the move to `review` needs the full `just ci::check`.
+  part can be run while you work (`just ci::lint`, `just ci::windows`,
+  `just ci::fmt-check`, `just ci::test`), but the move to `review` needs the full `just ci::check`.
 - The testlab suites (`just test-lab`, `test-lab-vm`, `test-ad`, `test-pkgs`)
   need vmlab, KVM and cross. They are not part of the gate. Run one only when
   the card asks for it and the target can run it.
