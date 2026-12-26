@@ -202,6 +202,16 @@ SRC
 
   p "Expands a glob pattern to the matching paths, sorted."
 
+  h2 "probe_write"
+
+  code rust {
+    source = <<'SRC'
+fs::probe_write(dir: string) -> Result[unit, string]
+SRC
+  }
+
+  p "Checks write access in an existing directory by creating a temporary file, writing one byte and deleting it. Returns an error if any step fails."
+
   h2 "temp_file and temp_dir"
 
   code rust {

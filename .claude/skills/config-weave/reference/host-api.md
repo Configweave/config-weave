@@ -134,6 +134,7 @@ unchanged. This is the whole surface.
 | `delete` | `fs::delete(path: string) -> Result[unit, string]` | a file or a symlink |
 | `delete_dir` | `fs::delete_dir(path: string) -> Result[unit, string]` | a directory and everything in it |
 | `mkdir` | `fs::mkdir(path: string) -> Result[unit, string]` | creates missing parents |
+| `probe_write` | `fs::probe_write(dir: string) -> Result[unit, string]` | creates a temporary file in an existing directory, writes one byte and deletes the file |
 | `exists` | `fs::exists(path: string) -> bool` | plain bool, unreadable path answers `false`; follows symlinks, so a dangling link answers `false` |
 | `lexists` | `fs::lexists(path: string) -> bool` | does not follow a final symlink; a dangling link answers `true` |
 | `is_file` | `fs::is_file(path: string) -> bool` | plain bool; follows symlinks |
