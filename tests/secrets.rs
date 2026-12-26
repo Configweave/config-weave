@@ -894,14 +894,15 @@ fn var_files_reject_non_fields_without_quoting_values() {
     for flag in ["--var-file", "--secret-var-file"] {
         let (code, stdout, stderr) = run_in(dir.path(), &["check", ".", "p", flag, "vars.wcl"]);
         assert_eq!(code, 2, "{flag}: {stdout}{stderr}");
-        assert!(
-            stderr.contains("vars.wcl:2: unexpected block 'vars'"),
-            "{stderr}"
-        );
-        assert!(
-            stderr.contains("vars.wcl:4: unexpected let binding 'b'"),
-            "{stderr}"
-        );
+        let (block, binding) = if flag == "--var-file" {
+            ("block 'vars'", "let binding 'b'")
+        } else {
+            ("block", "let binding")
+        };
+        for (line, item) in [(2, block), (4, binding)] {
+            let expected = format!("vars.wcl:{line}: unexpected {item}, expected name = value");
+            assert!(stderr.contains(&expected), "{stderr}");
+        }
         assert!(stderr.contains("name = value"), "{stderr}");
         assert!(!stdout.contains(SECRET) && !stderr.contains(SECRET));
     }

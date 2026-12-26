@@ -404,9 +404,9 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   bridge (and so `--log-file`), step reports and events. Map keys are names
   and stay visible; values under `redact`'s 4-byte minimum are not
   masked. A name in both var files is an error rather than a precedence
-  rule, because either file could be the one meant. Unexpected items are
-  reported without their values. Other load failures report only a count
-  because a parse or evaluation diagnostic can quote the secret.
+  rule, because either file could be the one meant. For unexpected items,
+  errors show only the file, line and item kind. Other load failures report
+  only a count because a parse or evaluation diagnostic can quote the secret.
 - `--var KEY=VALUE` parses VALUE as a WCL expression when possible
   (`--var count=3` is an int), falling back to a plain string. A KEY that
   is neither in `vars` nor a `gather` label gives a warning, not an error:

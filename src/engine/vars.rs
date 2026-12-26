@@ -284,16 +284,24 @@ pub fn load_var_file(path: &Path, secret: bool) -> Result<Vec<(String, Value)>, 
     let parsed = wcl_lang::parse_for_edit(&source, path.display().to_string())
         .map_err(|e| report(vec![Diag::from_parse(e)]))?;
 
-    // Only report syntax kinds and identifiers, never labels, paths or values.
+    // A word in an unquoted value can parse as the next item's name.
+    // Secret files may only report the item kind and its location.
+    let named = |kind: &str, name: &str| {
+        if secret {
+            kind.to_owned()
+        } else {
+            format!("{kind} '{name}'")
+        }
+    };
     let mut unexpected = Vec::new();
     let (mut offset, mut line) = (0, 1);
     for item in &parsed.items {
         let kind = match item {
             Item::Field(_) => continue,
-            Item::Block(b) => format!("block '{}'", b.kind),
-            Item::Let(l) if l.fn_syntax => format!("function '{}'", l.name),
-            Item::Let(l) => format!("let binding '{}'", l.name),
-            Item::Table(t) => format!("table '{}'", t.field_name),
+            Item::Block(b) => named("block", &b.kind),
+            Item::Let(l) if l.fn_syntax => named("function", &l.name),
+            Item::Let(l) => named("let binding", &l.name),
+            Item::Table(t) => named("table", &t.field_name),
             Item::Import(_) => "import".into(),
             Item::TypeDecl(_) => "type declaration".into(),
             Item::InterfaceDecl(_) => "interface declaration".into(),
