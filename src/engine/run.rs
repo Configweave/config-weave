@@ -435,10 +435,14 @@ impl Planner<'_, '_> {
             .iter()
             .map(|(k, v)| (k.clone(), crate::convert::dyn_to_wcl(v)))
             .collect();
-        let doc = match self
-            .store
-            .open_composite(source, &filename, root, import, &wcl_args, &args.pending)
-        {
+        let doc = match self.store.open_composite(
+            source,
+            &filename,
+            root,
+            import,
+            &wcl_args,
+            &args.pending,
+        ) {
             Ok(d) => d,
             Err(e) => return T::from_error(format!("reopening {filename}: {}", e.message)),
         };
@@ -476,9 +480,8 @@ pub(super) fn find_composite<'a>(
     } else {
         "package"
     })?;
-    root.blocks().find(|b| {
-        b.kind() == "composite" && crate::model::label_string(b).as_deref() == Some(name)
-    })
+    root.blocks()
+        .find(|b| b.kind() == "composite" && crate::model::label_string(b).as_deref() == Some(name))
 }
 
 /// Lets `in_composite` report a failure in whichever shape its caller

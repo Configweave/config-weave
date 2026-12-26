@@ -434,8 +434,7 @@ fn a_value_that_an_earlier_step_creates_does_not_stop_the_run() {
         play(
             &(step("install", "tool", "")
                 + &step("use", "used", "body = facts.version")
-                + &step("site", "site", "body = facts.version")
-                    .replace("probe.file", "site"))
+                + &step("site", "site", "body = facts.version").replace("probe.file", "site"))
         )
     ));
     assert_eq!(messages(dir.path(), &[]), (0, vec![]));
