@@ -915,7 +915,7 @@ fn secret_var_file_does_not_echo_parts_of_an_unquoted_value() {
         ("orchid meadow willow", "1: unexpected block"),
         ("orchid\nmeadow", "2: unexpected block"),
         ("orchid meadow:willow", "1: unexpected block"),
-        ("orchid meadow:\n  | willow |", "1: unexpected table"),
+        ("orchid\nmeadow: \n  | 42 |", "2: unexpected table"),
     ] {
         let source = format!("db_password = {value}\n");
         std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
