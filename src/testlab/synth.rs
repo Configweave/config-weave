@@ -550,6 +550,21 @@ mod tests {
         assert_eq!(render_value(&DynValue::Null).unwrap(), "none");
         let bad = DynValue::Map([("a-b".into(), DynValue::Null)].into());
         assert!(render_value(&bad).unwrap_err().message.contains("a-b"));
+
+        let empty = DynValue::Map(Default::default());
+        let nested = DynValue::List(vec![empty.clone()]);
+        let mut invalid = vec![("empty map", empty), ("empty map", nested)];
+        for key in ["true", "false", "none", "if", "else", "match"] {
+            invalid.push((key, DynValue::Map([(key.into(), DynValue::Int(1))].into())));
+        }
+        let mut accepted = Vec::new();
+        for (problem, value) in invalid {
+            match render_value(&value) {
+                Err(d) => assert!(d.message.contains(problem), "{}", d.message),
+                Ok(src) => accepted.push(src),
+            }
+        }
+        assert!(accepted.is_empty(), "unsupported WCL values: {accepted:?}");
     }
 
     /// The synthesized directory must itself pass the full validation
