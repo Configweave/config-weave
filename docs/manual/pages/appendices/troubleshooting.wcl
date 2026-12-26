@@ -42,6 +42,16 @@ PROSE
 **Fix.** Look up the parameter table in the package's generated docs or its `package.wcl`, then correct the spelling. The field rules are in [package.wcl](ref_package).
 PROSE
 
+  h2 "validate reports an unknown name"
+
+  p <<'PROSE'
+**Symptom.** `config-weave validate` reports `unknown name 'x'` in a property, a condition, a variable or a composite body. Or `apply` runs no step: one step reports `unresolved reference 'x'` and the others report `the play did not start`.
+
+**Cause.** Nothing binds the name: no `gather`, no `vars` entry, no `let` and no override on the command line. Inside a composite body only the composite's own arguments are bound.
+
+**Fix.** Correct the spelling or declare the variable. When the value always comes from the command line, pass `validate` the same `--var` or `--var-file` as the run. In a composite, declare an `arg` and pass the value in.
+PROSE
+
   h2 "a property that references a variable reports a cycle"
 
   p <<'PROSE'
@@ -115,7 +125,7 @@ PROSE
   h2 "this secret has not been encrypted yet"
 
   p <<'PROSE'
-**Symptom.** `validate`, `check`, `apply`, `test` or `docs` fails with `this secret has not been encrypted yet` and the hint `run config-weave secrets encrypt to encrypt it in place`.
+**Symptom.** `validate`, `check`, `apply`, `test` or `docs` fails with `this secret has not been encrypted yet` and the hint `run config-weave secrets encrypt to encrypt it in place`. The quoted source line shows `***` in place of the value.
 
 **Cause.** A `secret("…")` call in `playbook.wcl`, or in a file it imports, still holds its plaintext. Validation scans for calls that do not carry a `CWENC1` blob, without needing a password, so a playbook whose secrets were never encrypted cannot run.
 

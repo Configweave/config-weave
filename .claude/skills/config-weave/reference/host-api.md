@@ -122,11 +122,11 @@ unchanged. This is the whole surface.
 |---|---|---|
 | `read` | `fs::read(path: string) -> Result[string, string]` | file as text |
 | `read_bytes` | `fs::read_bytes(path: string) -> Result[List[int], string]` | raw bytes as ints |
-| `read_with` | `fs::read_with(path: string, opts: Value) -> Result[string, string]` | `read` with the `write_with` options `{follow_symlinks: bool}`; `false` refuses a final symlink with `Err` (Unix: `O_NOFOLLOW`, race-free; Windows: check then open) |
+| `read_with` | `fs::read_with(path: string, opts: Value) -> Result[string, string]` | `read` with options `{follow_symlinks: bool}`; `false` refuses a final symlink with `Err` (Unix: `O_NOFOLLOW`, race-free; Windows: check then open) |
 | `read_bytes_with` | `fs::read_bytes_with(path: string, opts: Value) -> Result[List[int], string]` | `read_bytes` with the same options as `read_with` |
-| `write` | `fs::write(path: string, content: string) -> Result[unit, string]` | replaces contents |
-| `write_bytes` | `fs::write_bytes(path: string, bytes: List[int]) -> Result[unit, string]` | replaces contents |
-| `write_with` | `fs::write_with(path: string, content: string, opts: Value) -> Result[unit, string]` | `write` with options `{follow_symlinks: bool}` (default `true`; `Value::Null` = `write`); `false` refuses a final symlink with `Err` and leaves its target untouched (Unix: `O_NOFOLLOW`, race-free; Windows: check then open, not atomic); unknown key is `Err` |
+| `write` | `fs::write(path: string, content: string) -> Result[unit, string]` | replaces contents; an existing file keeps its owner and mode; atomic on Unix (temporary file, then rename), direct where the target cannot be renamed over (bind mount), has other hard links, or on Windows |
+| `write_bytes` | `fs::write_bytes(path: string, bytes: List[int]) -> Result[unit, string]` | as `write`; a value outside 0 to 255 is `Err` and the file is unchanged |
+| `write_with` | `fs::write_with(path: string, content: string, opts: Value) -> Result[unit, string]` | `write` with options `{follow_symlinks: bool, mode: Value}` (`Value::Null` = `write`); `mode` (Unix only, `Err` on Windows; values as for `chmod`) sets the permission bits of a file that the call creates, an existing file keeps its mode; `follow_symlinks` defaults to `true`, `false` refuses a final symlink with `Err` and leaves its target untouched (Unix: `O_NOFOLLOW`, race-free; Windows: check then open, not atomic); unknown key is `Err` |
 | `write_bytes_with` | `fs::write_bytes_with(path: string, bytes: List[int], opts: Value) -> Result[unit, string]` | `write_bytes` with the same options as `write_with` |
 | `append` | `fs::append(path: string, content: string) -> Result[unit, string]` | creates the file when absent; `write`, `write_bytes` and `append` follow a final symlink |
 | `copy` | `fs::copy(from: string, to: string) -> Result[unit, string]` | one file |
@@ -134,6 +134,7 @@ unchanged. This is the whole surface.
 | `delete` | `fs::delete(path: string) -> Result[unit, string]` | a file or a symlink |
 | `delete_dir` | `fs::delete_dir(path: string) -> Result[unit, string]` | a directory and everything in it |
 | `mkdir` | `fs::mkdir(path: string) -> Result[unit, string]` | creates missing parents |
+| `probe_write` | `fs::probe_write(dir: string) -> Result[unit, string]` | creates a temporary file in an existing directory, writes one byte and deletes the file |
 | `exists` | `fs::exists(path: string) -> bool` | plain bool, unreadable path answers `false`; follows symlinks, so a dangling link answers `false` |
 | `lexists` | `fs::lexists(path: string) -> bool` | does not follow a final symlink; a dangling link answers `true` |
 | `is_file` | `fs::is_file(path: string) -> bool` | plain bool; follows symlinks |

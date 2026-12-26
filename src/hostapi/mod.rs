@@ -132,9 +132,7 @@ pub fn vm(ctx: &Context) -> wscript::Vm {
         ctx,
         wscript::VmConfig {
             out: Box::new(|text: &str, _newline: bool| {
-                for line in text.lines() {
-                    log::emit(log::Level::Info, line);
-                }
+                log::emit_lines(log::Level::Info, text);
             }),
             ..wscript::VmConfig::default()
         },

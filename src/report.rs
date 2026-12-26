@@ -98,7 +98,7 @@ pub fn progress_sink(mode: OutputMode) -> EventSink {
 pub fn run_ndjson_sink() -> EventSink {
     std::sync::Arc::new(|event| {
         use serde_json::json;
-        let mut value = match event {
+        let value = match event {
             Event::RunStarted { play, mode, steps } => json!({
                 "event": "run_started",
                 "play": play,
@@ -155,17 +155,28 @@ pub fn run_ndjson_sink() -> EventSink {
                 "status": status.id(),
             }),
         };
-        if let serde_json::Value::Object(map) = &mut value {
-            let ts = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0);
-            map.insert("ts".into(), ts.into());
-        }
-        let stderr = std::io::stderr();
-        let mut out = stderr.lock();
-        let _ = writeln!(out, "{value}");
+        write_ndjson(value);
     })
+}
+
+/// A warning in the event stream. It belongs to the command line rather
+/// than to the run, so it comes before `run_started`.
+pub fn ndjson_warning(message: &str) {
+    write_ndjson(serde_json::json!({ "event": "warning", "message": message }));
+}
+
+/// Stamp one event with the time and write it as one line on stderr.
+fn write_ndjson(mut value: serde_json::Value) {
+    if let serde_json::Value::Object(map) = &mut value {
+        let ts = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_millis() as u64)
+            .unwrap_or(0);
+        map.insert("ts".into(), ts.into());
+    }
+    let stderr = std::io::stderr();
+    let mut out = stderr.lock();
+    let _ = writeln!(out, "{value}");
 }
 
 fn rich_event(s: &mut RichState, event: Event) {

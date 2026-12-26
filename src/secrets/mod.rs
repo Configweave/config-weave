@@ -10,16 +10,20 @@
 //! All of this holds for `playbook.wcl` and every file it imports.
 //!
 //! Layout: [`crypto`] is the blob format, [`sources`] finds the files,
-//! [`scan`] finds the call sites in one, [`rewrite`] edits them in place,
+//! [`scan`] finds the call sites in one, [`rewrite`] edits them in place
+//! with the rights of the file kept ([`rights`]),
 //! [`password`] resolves the password, [`env`] registers the WCL builtin,
-//! [`varfile`] loads `--secret-var-file`, and [`redact`] keeps decrypted
-//! and caller-marked values out of output.
+//! [`varfile`] loads `--secret-var-file`, [`redact`] keeps decrypted and
+//! caller-marked values out of output, and [`mask`] keeps a value that is
+//! not encrypted yet out of the source a diagnostic quotes.
 
 pub mod crypto;
 pub mod env;
+pub mod mask;
 pub mod password;
 pub mod redact;
 pub mod rewrite;
+mod rights;
 pub mod scan;
 pub mod sources;
 pub mod varfile;

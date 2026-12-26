@@ -474,7 +474,7 @@ one for the same name. The engine binds all of them into one flat scope.
 | gatherer result | second | Bound under the gather label. |
 | `--var-file file.wcl` | third | A flat `name = value` file. Each expression evaluates standalone and cannot reference other variables. Names must be identifiers. |
 | `--secret-var-file file.wcl` | third | The same as `--var-file`, but every string and number in it is scrubbed from all output, like a decrypted `secret()`. A name in both files is an error. Load errors are withheld, because they would quote values. Map literals are written `{ key: value }`. |
-| `--var KEY=VALUE` | highest | Repeatable. KEY must be an identifier. VALUE parses as a WCL expression when it can (`count=3` is an int, `debug=true` a bool); otherwise it is a plain string. A flag without `=` is an error. |
+| `--var KEY=VALUE` | highest | Repeatable. KEY must be an identifier. VALUE parses as a WCL expression when it can (`count=3` is an int, `debug=true` a bool); otherwise it is a plain string. A flag without `=` is an error; a KEY that the playbook does not declare is a warning. |
 
 ```console
 config-weave apply ./my-playbook baseline --var-file ./site.wcl --var count=3
@@ -485,7 +485,11 @@ Evaluation order:
    overrides, not gatherer results or any variable that depends on them.
 2. All gathers run concurrently. Any failure aborts before the first step.
 3. Conditions and properties evaluate lazily at run time against the full
-   scope. A var no step references is never evaluated.
+   scope. A run never evaluates a var no step references.
+
+`validate` reports every name that nothing binds, in all plays, unused vars and
+composite bodies. Pass it the same `--var` / `--var-file` flags as the run. It
+does not check the keys of a gathered value.
 
 ## Secrets
 
@@ -519,7 +523,7 @@ vars {
 | `validate` and `docs` | Never need a password. A property that is only a `secret()` call is type-checked as a string; one that computes with a secret, or reads one through a variable, is checked at run time. Evaluating a `secret()` without the password is an error, never an empty string. |
 | Decryption timing | Every secret is decrypted up front, before any step, so a wrong password fails immediately. |
 | One password per playbook | All secrets in `playbook.wcl` and the files it imports share one password. Two playbooks that import the same file share its password. `secrets rekey` changes it and also encrypts any still-plaintext calls. `secrets decrypt` restores plaintext for editing. |
-| Redaction | Decrypted values are masked to `***` in diagnostics, the NDJSON log, step messages, and script `log`/`print` output. Values shorter than 4 bytes are not masked. Docs show `secret(...)`, never the blob. |
+| Redaction | Decrypted values are masked to `***` in diagnostics, the NDJSON log, step messages, and script `log`/`print` output. A multi-line value is also masked line by line, and values and lines are masked in their JSON, debug and single-quoted shell forms. Not masked: values shorter than 4 bytes, a line shorter than 8 bytes printed on its own, and other encodings (base64, hex, URL). Errors that quote the playbook show `***` for a `secret()` value that is not encrypted yet. Docs show `secret(...)`, never the blob. |
 
 ## Gotchas
 

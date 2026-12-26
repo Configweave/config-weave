@@ -21,7 +21,7 @@ PROSE
     li "The `vars` block holds free-form `name = expr` bindings. An expression may reference gatherer results and other vars."
     li "`--var-file file.wcl` supplies a flat `name = value` collection. Each expression evaluates standalone and cannot reference other variables."
     li "`--secret-var-file file.wcl` is a `--var-file` whose values are secret. It sits at the same precedence, and every string and number in it is scrubbed from output the way a decrypted `secret()` value is. Use it when a caller, such as a lab tool, hands you a value that must not reach a log. A name may appear in only one of the two files."
-    li "`--var KEY=VALUE` supplies one value. VALUE is parsed as a WCL expression when possible, so `--var count=3` is an int, and falls back to a plain string otherwise. The flag repeats."
+    li "`--var KEY=VALUE` supplies one value. VALUE is parsed as a WCL expression when possible, so `--var count=3` is an int, and falls back to a plain string otherwise. The flag repeats. A KEY that the playbook does not declare gives a warning, so a misspelled override does not pass in silence."
   }
 
   p <<'PROSE'
@@ -31,7 +31,9 @@ PROSE
   h2 "When expressions evaluate"
 
   p <<'PROSE'
-Gatherers run first, and their `params` blocks evaluate before any variable resolves. A gather's params may therefore reference `--var` and `--var-file` overrides, but not gatherer results or vars that depend on them. Once every gatherer has returned, the scope is complete. Conditions and properties then evaluate lazily, at run time, against that full scope. A var that no step references is never evaluated at all.
+Gatherers run first, and their `params` blocks evaluate before any variable resolves. A gather's params may therefore reference `--var` and `--var-file` overrides, but not gatherer results or vars that depend on them. Once every gatherer has returned, the scope is complete. Conditions and properties then evaluate lazily, at run time, against that full scope. A run never evaluates a var that no step references.
+
+A name that nothing binds is an error. `config-weave validate` reports it, in every play and in unused vars too. Pass `validate` the same `--var` and `--var-file` flags as the run, because their names count as known. `apply` reads the names of its own play before it starts the first step, and changes nothing when one is unknown.
 PROSE
 
   callout "Property names shadow variables" {
@@ -103,7 +105,13 @@ PROSE
   h3 "Decrypted values are scrubbed from output"
 
   p <<'PROSE'
-Every plaintext a run decrypts is masked to `***` in diagnostics, in the NDJSON log, in step messages, and in a script's `log` and `print` output. A resource that echoes its own password parameter does not leak it. Values shorter than four bytes are not masked, because masking them would corrupt unrelated output more than it protects. Generated docs show `secret(...)` and never the blob.
+Every plaintext a run decrypts is masked to `***` in diagnostics, in the NDJSON log, in step messages, and in a script's `log` and `print` output. A resource that echoes its own password parameter does not leak it. Values shorter than four bytes are not masked, because masking them would corrupt unrelated output more than it protects.
+
+A value with several lines, such as a PEM key, is masked as a whole and line by line, so a script that prints it one line at a time does not leak it. A line shorter than eight bytes is not masked on its own, because it is too likely to match ordinary text. The value and its lines are also masked where they are quoted as JSON, as a debug string or as a single-quoted shell word.
+
+Other encodings are not masked. If a script prints a secret as base64, as hex, URL-encoded, or cut into parts of a line, the output shows it. Do not print those.
+
+An error about a playbook quotes the source line. A `secret()` value that is not encrypted yet is shown there as `***`. Generated docs show `secret(...)` and never the blob.
 PROSE
 
   h2 "Where to go next"

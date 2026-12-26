@@ -47,21 +47,28 @@ pub fn module() -> Module {
             read_with(path, &opts).map(|b| b.into_iter().map(|x| x as i64).collect())
         },
     );
-    m.doc_next("Write text to a file, replacing its contents");
+    m.doc_next(
+        "Write text to a file, replacing its contents. The replacement is atomic where the \
+         target allows it; an existing file keeps its owner and mode",
+    );
     m.fn_("write", |path: &str, content: &str| -> Result<(), String> {
-        std::fs::write(path, content).map_err(err)
+        write_with(path, content.as_bytes(), &DynValue::Null)
     });
-    m.doc_next("Write bytes to a file, replacing its contents");
+    m.doc_next(
+        "Write bytes to a file, replacing its contents, as write does. A value outside 0..=255 \
+         is an error and leaves the file unchanged",
+    );
     m.fn_(
         "write_bytes",
         |path: &str, content: Vec<i64>| -> Result<(), String> {
-            let bytes: Vec<u8> = content.iter().map(|b| *b as u8).collect();
-            std::fs::write(path, bytes).map_err(err)
+            write_bytes_with(path, &content, &DynValue::Null)
         },
     );
     m.doc_next(
-        "Write text to a file, replacing its contents, with options {follow_symlinks: bool}. \
-         follow_symlinks false refuses a final symlink instead of writing through it",
+        "Write text to a file, replacing its contents, with options {follow_symlinks: bool, \
+         mode: int or octal string}. follow_symlinks false refuses a final symlink instead of \
+         writing through it. mode (Unix only) sets the permission bits of a file that the call \
+         creates; an existing file keeps its mode",
     );
     m.fn_(
         "write_with",
@@ -70,14 +77,15 @@ pub fn module() -> Module {
         },
     );
     m.doc_next(
-        "Write bytes to a file, replacing its contents, with options {follow_symlinks: bool}. \
-         follow_symlinks false refuses a final symlink instead of writing through it",
+        "Write bytes to a file, replacing its contents, with options {follow_symlinks: bool, \
+         mode: int or octal string}. follow_symlinks false refuses a final symlink instead of \
+         writing through it. mode (Unix only) sets the permission bits of a file that the call \
+         creates; an existing file keeps its mode",
     );
     m.fn_(
         "write_bytes_with",
         |path: &str, content: Vec<i64>, opts: DynValue| -> Result<(), String> {
-            let bytes: Vec<u8> = content.iter().map(|b| *b as u8).collect();
-            write_with(path, &bytes, &opts)
+            write_bytes_with(path, &content, &opts)
         },
     );
     m.doc_next("Append text to a file, creating it if absent");
@@ -152,6 +160,18 @@ pub fn module() -> Module {
         out.sort();
         Ok(out)
     });
+    m.doc_next("Check directory write access by creating, writing and deleting a temporary file");
+    m.fn_("probe_write", |dir: &str| -> Result<(), String> {
+        use std::io::Write;
+        let failure = |e: std::io::Error| format!("cannot test writing in {dir}: {e}");
+        // The double dot keeps the probe distinct from every valid execute_once id.
+        let mut probe = tempfile::Builder::new()
+            .prefix(".probe..")
+            .tempfile_in(dir)
+            .map_err(failure)?;
+        probe.write_all(b"x").map_err(failure)?;
+        probe.close().map_err(failure)
+    });
     m.doc_next("Create a fresh temporary file and return its path");
     m.fn_("temp_file", || -> Result<String, String> {
         let f = tempfile::NamedTempFile::new().map_err(err)?;
@@ -213,50 +233,83 @@ fn lexists(path: &str) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
-fn parse_write_opts(opts: &DynValue) -> Result<bool, String> {
-    parse_follow_opts(opts, "write")
+#[derive(Debug)]
+struct WriteOpts {
+    follow: bool,
+    /// The permission bits of a file that the write creates.
+    mode: Option<u32>,
+}
+
+fn parse_write_opts(opts: &DynValue) -> Result<WriteOpts, String> {
+    let mut out = WriteOpts {
+        follow: true,
+        mode: None,
+    };
+    for (key, value) in opts_map(opts, "write")? {
+        match key.as_str() {
+            "follow_symlinks" => out.follow = parse_follow(value)?,
+            "mode" => out.mode = Some(parse_mode(value)?),
+            other => {
+                return Err(format!(
+                    "unknown write option '{other}' (expected follow_symlinks or mode)"
+                ));
+            }
+        }
+    }
+    if cfg!(not(unix)) && out.mode.is_some() {
+        return Err("the write option 'mode' is only available on Unix".to_string());
+    }
+    Ok(out)
 }
 
 fn parse_read_opts(opts: &DynValue) -> Result<bool, String> {
-    parse_follow_opts(opts, "read")
-}
-
-/// `what` names the operation in errors: "write" or "read".
-fn parse_follow_opts(opts: &DynValue, what: &str) -> Result<bool, String> {
     let mut follow = true;
-    match opts {
-        DynValue::Null => {}
-        DynValue::Map(m) => {
-            for (k, v) in m {
-                match (k.as_str(), v) {
-                    ("follow_symlinks", DynValue::Bool(b)) => follow = *b,
-                    ("follow_symlinks", other) => {
-                        return Err(format!("follow_symlinks must be a bool, got {other:?}"));
-                    }
-                    (other, _) => {
-                        return Err(format!(
-                            "unknown {what} option '{other}' (expected follow_symlinks)"
-                        ));
-                    }
-                }
+    for (key, value) in opts_map(opts, "read")? {
+        match key.as_str() {
+            "follow_symlinks" => follow = parse_follow(value)?,
+            other => {
+                return Err(format!(
+                    "unknown read option '{other}' (expected follow_symlinks)"
+                ));
             }
-        }
-        other => {
-            return Err(format!(
-                "{what} options must be a map or null, got {other:?}"
-            ));
         }
     }
     Ok(follow)
 }
 
+/// The entries of an options map; null has none. `what` names the
+/// operation in errors: "write" or "read".
+fn opts_map<'a>(
+    opts: &'a DynValue,
+    what: &str,
+) -> Result<impl Iterator<Item = (&'a String, &'a DynValue)>, String> {
+    match opts {
+        DynValue::Null => Ok(None.into_iter().flatten()),
+        DynValue::Map(m) => Ok(Some(m).into_iter().flatten()),
+        other => Err(format!(
+            "{what} options must be a map or null, got {other:?}"
+        )),
+    }
+}
+
+fn parse_follow(value: &DynValue) -> Result<bool, String> {
+    match value {
+        DynValue::Bool(b) => Ok(*b),
+        other => Err(format!("follow_symlinks must be a bool, got {other:?}")),
+    }
+}
+
 /// With `follow_symlinks: false` a root-run write into a user-owned tree
 /// cannot be redirected by a planted link, as with `chown`.
 fn write_with(path: &str, content: &[u8], opts: &DynValue) -> Result<(), String> {
-    if parse_write_opts(opts)? {
-        return std::fs::write(path, content).map_err(err);
-    }
-    write_no_follow(path, content)
+    write_file(path, content, &parse_write_opts(opts)?)
+}
+
+/// The bytes are checked before the target is touched.
+fn write_bytes_with(path: &str, content: &[i64], opts: &DynValue) -> Result<(), String> {
+    let bytes =
+        super::encoding::to_bytes(content).map_err(|e| format!("cannot write {path}: {e}"))?;
+    write_with(path, &bytes, opts)
 }
 
 /// With `follow_symlinks: false` a root-run read cannot be pointed at a
@@ -312,32 +365,295 @@ fn refuse_symlink_write(path: &str) -> String {
     format!("cannot write {path}: it is a symlink and follow_symlinks is false")
 }
 
-/// O_NOFOLLOW makes the open itself fail on a final symlink, so there is
-/// no window between a check and the write.
+/// Replace the contents of `path`, or create it. An existing target is
+/// opened for writing first, without truncating it, so the kernel's own
+/// checks decide what a script may write, although a rename would need none
+/// of them. `fs.protected_regular` and `fs.protected_fifos` refuse another
+/// user's file in a sticky directory only for an open with O_CREAT.
 #[cfg(unix)]
-fn write_no_follow(path: &str, content: &[u8]) -> Result<(), String> {
-    use std::io::Write;
+fn write_file(path: &str, content: &[u8], opts: &WriteOpts) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
-    let file = std::fs::OpenOptions::new()
-        .write(true)
+    // Not a trial open: closing it would end the input of a FIFO's reader.
+    let found = if opts.follow {
+        std::fs::metadata(path)
+    } else {
+        std::fs::symlink_metadata(path)
+    };
+    if found.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return create(Path::new(path), content, opts).map_err(err);
+    }
+    let mut open = std::fs::OpenOptions::new();
+    // The mode is for a target deleted since the check, which this creates:
+    // the umask can narrow it, but it is never wider than asked for.
+    open.write(true)
         .create(true)
-        .truncate(true)
-        .custom_flags(libc::O_NOFOLLOW)
-        .open(path);
-    match file {
-        Ok(mut f) => f.write_all(content).map_err(err),
-        Err(e) if e.raw_os_error() == Some(libc::ELOOP) => Err(refuse_symlink_write(path)),
+        .truncate(false)
+        .mode(opts.mode.unwrap_or(0o666));
+    if !opts.follow {
+        open.custom_flags(libc::O_NOFOLLOW);
+    }
+    match open.open(path) {
+        Ok(file) => overwrite(Path::new(path), file, content, opts.follow).map_err(err),
+        Err(e) if e.raw_os_error() == Some(libc::ELOOP) && !opts.follow => {
+            Err(refuse_symlink_write(path))
+        }
         Err(e) => Err(err(e)),
     }
 }
 
-/// Check-then-open, not atomic: a link swapped in between the check and
-/// the open is followed. Any reparse point (symlink or junction) counts.
+/// `file` is `path`, open for writing. The direct write goes through it, so
+/// a path swapped in the meantime does not redirect the write.
+#[cfg(unix)]
+fn overwrite(
+    path: &Path,
+    mut file: std::fs::File,
+    content: &[u8],
+    follow: bool,
+) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::MetadataExt;
+    let meta = file.metadata()?;
+    // A device or a FIFO has no contents to replace.
+    if !meta.is_file() {
+        return file.write_all(content);
+    }
+    let target = if follow {
+        resolve_final_symlink(path)?
+    } else {
+        path.to_path_buf()
+    };
+    // Under /proc/self/fd a link's text need not name the file it opens.
+    let same = std::fs::symlink_metadata(&target)
+        .is_ok_and(|m| (m.dev(), m.ino()) == (meta.dev(), meta.ino()));
+    // A rename would detach the file from its other hard links.
+    if same && meta.nlink() == 1 && replace(&target, content, Some((&file, &meta)), None)? {
+        return Ok(());
+    }
+    file.set_len(0)?;
+    file.write_all(content)
+}
+
+#[cfg(unix)]
+fn create(path: &Path, content: &[u8], opts: &WriteOpts) -> std::io::Result<()> {
+    use std::io::Write;
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    // Following a dangling symlink creates the file it points to.
+    let target = if opts.follow {
+        resolve_final_symlink(path)?
+    } else {
+        path.to_path_buf()
+    };
+    if replace(&target, content, None, opts.mode)? {
+        return Ok(());
+    }
+    let mut open = std::fs::OpenOptions::new();
+    open.write(true).create_new(true);
+    if opts.mode.is_some() {
+        open.mode(0o600);
+    }
+    let mut file = open.open(&target)?;
+    if let Some(mode) = opts.mode
+        && let Err(e) = file.set_permissions(std::fs::Permissions::from_mode(mode))
+    {
+        // Left behind, it would count as an existing file next time and be
+        // written with the wrong mode.
+        let _ = std::fs::remove_file(&target);
+        return Err(e);
+    }
+    file.write_all(content)
+}
+
+/// Write a temporary file beside `target` and rename it over `target`.
+/// `old` is the file that is there now, whose owner, mode and extended
+/// attributes the new one takes. `mode` is for a new file; without it the
+/// umask and the directory's default ACL decide, as for any created file.
+///
+/// `false` means that `target` cannot be replaced this way (a bind mount, a
+/// directory without write access, an owner that cannot be kept) and is
+/// unchanged: the caller writes directly. A full disk or a failed write is
+/// an error instead, because the direct write would cut the file.
+#[cfg(unix)]
+fn replace(
+    target: &Path,
+    content: &[u8],
+    old: Option<(&std::fs::File, &std::fs::Metadata)>,
+    mode: Option<u32>,
+) -> std::io::Result<bool> {
+    use std::io::{ErrorKind, Write};
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let not_here = |e: std::io::Error| match e.kind() {
+        ErrorKind::StorageFull | ErrorKind::QuotaExceeded => Err(e),
+        _ => Ok(false),
+    };
+    let dir = match target.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    let mut builder = tempfile::Builder::new();
+    builder.prefix(".weave-");
+    // Otherwise 0600 until the contents and the owner are in place.
+    if old.is_none() && mode.is_none() {
+        builder.permissions(std::fs::Permissions::from_mode(0o666));
+    }
+    let mut tmp = match builder.tempfile_in(dir) {
+        Ok(tmp) => tmp,
+        Err(e) => return not_here(e),
+    };
+    if let Some((old_file, old_meta)) = old {
+        let keep = || -> std::io::Result<()> {
+            copy_xattrs(old_file, tmp.as_file())?;
+            let new = tmp.as_file().metadata()?;
+            if (new.uid(), new.gid()) != (old_meta.uid(), old_meta.gid()) {
+                std::os::unix::fs::fchown(
+                    tmp.as_file(),
+                    Some(old_meta.uid()),
+                    Some(old_meta.gid()),
+                )?;
+            }
+            Ok(())
+        };
+        if let Err(e) = keep() {
+            return not_here(e);
+        }
+    }
+    tmp.write_all(content)?;
+    // Last: a chown or a write can clear the setuid and setgid bits.
+    if let Some(mode) = old.map(|(_, m)| m.mode() & 0o7777).or(mode)
+        && let Err(e) = tmp
+            .as_file()
+            .set_permissions(std::fs::Permissions::from_mode(mode))
+    {
+        return not_here(e);
+    }
+    // Without the sync some file systems keep the rename but not the
+    // contents after a power loss. Some cannot sync at all.
+    match tmp.as_file().sync_all() {
+        Err(e) if !matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => {
+            return Err(e);
+        }
+        _ => {}
+    }
+    match tmp.persist(target) {
+        Ok(_) => Ok(true),
+        Err(e) => not_here(e.error),
+    }
+}
+
+/// The path that a write to `path` reaches: each final symlink is read in
+/// turn, and the last target need not exist. The limit is the kernel's.
+#[cfg(unix)]
+fn resolve_final_symlink(path: &Path) -> std::io::Result<std::path::PathBuf> {
+    let mut path = path.to_path_buf();
+    for _ in 0..40 {
+        match std::fs::symlink_metadata(&path) {
+            Ok(meta) if meta.file_type().is_symlink() => {
+                let link = std::fs::read_link(&path)?;
+                path = path.parent().unwrap_or(Path::new("")).join(link);
+            }
+            _ => return Ok(path),
+        }
+    }
+    Err(std::io::Error::from_raw_os_error(libc::ELOOP))
+}
+
+/// Give `to` the extended attributes of `from`: ACLs, the SELinux label and
+/// user attributes, all of which a write in place keeps.
+#[cfg(target_os = "linux")]
+fn copy_xattrs(from: &std::fs::File, to: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    const ACL: &std::ffi::CStr = c"system.posix_acl_access";
+    // A write in place drops file capabilities, and the kernel keeps the
+    // integrity hashes itself.
+    const SKIP: [&std::ffi::CStr; 3] = [c"security.capability", c"security.ima", c"security.evm"];
+    let names = xattr_names(from)?;
+    let new_names = xattr_names(to)?;
+    // From the directory's default ACL: access that the old file denied.
+    if new_names.iter().any(|n| n.as_c_str() == ACL) && !names.iter().any(|n| n.as_c_str() == ACL) {
+        // SAFETY: an open descriptor and a NUL-terminated name.
+        if unsafe { libc::fremovexattr(to.as_raw_fd(), ACL.as_ptr()) } != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    for name in names.iter().filter(|n| !SKIP.contains(&n.as_c_str())) {
+        let value = xattr_value(from, name)?;
+        // Setting a label needs a privilege, also when it does not change.
+        if new_names.contains(name) && xattr_value(to, name)? == value {
+            continue;
+        }
+        // SAFETY: an open descriptor, a NUL-terminated name, and a buffer
+        // of the length given.
+        let rc = unsafe {
+            libc::fsetxattr(
+                to.as_raw_fd(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+            )
+        };
+        if rc != 0 {
+            return Err(std::io::Error::last_os_error());
+        }
+    }
+    Ok(())
+}
+
+#[cfg(all(unix, not(target_os = "linux")))]
+fn copy_xattrs(_from: &std::fs::File, _to: &std::fs::File) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// Empty on a file system without extended attributes.
+#[cfg(target_os = "linux")]
+fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> {
+    use std::os::fd::AsRawFd;
+    let list = read_xattr(|buf, len| {
+        // SAFETY: `buf` is null with length 0, or valid for `len` bytes.
+        unsafe { libc::flistxattr(file.as_raw_fd(), buf.cast(), len) }
+    });
+    match list {
+        Ok(list) => Ok(list
+            .split(|b| *b == 0)
+            .filter(|n| !n.is_empty())
+            .filter_map(|n| std::ffi::CString::new(n).ok())
+            .collect()),
+        Err(e) if e.kind() == std::io::ErrorKind::Unsupported => Ok(Vec::new()),
+        Err(e) => Err(e),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
+    use std::os::fd::AsRawFd;
+    read_xattr(|buf, len| {
+        // SAFETY: as in `xattr_names`; `name` is NUL-terminated.
+        unsafe { libc::fgetxattr(file.as_raw_fd(), name.as_ptr(), buf.cast(), len) }
+    })
+}
+
+/// Ask for the size, then read. A value that grows in between is ERANGE.
+#[cfg(target_os = "linux")]
+fn read_xattr(call: impl Fn(*mut u8, usize) -> libc::ssize_t) -> std::io::Result<Vec<u8>> {
+    let size = |n: libc::ssize_t| usize::try_from(n).map_err(|_| std::io::Error::last_os_error());
+    let len = size(call(std::ptr::null_mut(), 0))?;
+    if len == 0 {
+        return Ok(Vec::new());
+    }
+    let mut buf = vec![0; len];
+    let len = size(call(buf.as_mut_ptr(), len))?;
+    buf.truncate(len);
+    Ok(buf)
+}
+
+/// A direct write, not atomic. The link check comes before the open, so a
+/// link swapped in between is followed. Any reparse point (symlink or
+/// junction) counts.
 #[cfg(windows)]
-fn write_no_follow(path: &str, content: &[u8]) -> Result<(), String> {
+fn write_file(path: &str, content: &[u8], opts: &WriteOpts) -> Result<(), String> {
     use std::os::windows::fs::MetadataExt;
     const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
-    if let Ok(meta) = std::fs::symlink_metadata(path)
+    if !opts.follow
+        && let Ok(meta) = std::fs::symlink_metadata(path)
         && (meta.file_type().is_symlink()
             || meta.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0)
     {
@@ -441,7 +757,6 @@ fn chmod(_path: &str, _mode: &DynValue) -> Result<(), String> {
 
 /// An int is the mode itself; a string is octal digits, as chmod(1) reads
 /// them, so "700" and "0700" agree.
-#[cfg_attr(not(unix), allow(dead_code))]
 fn parse_mode(v: &DynValue) -> Result<u32, String> {
     let (mode, shown) = match v {
         DynValue::Int(n) => (u32::try_from(*n).ok(), n.to_string()),
@@ -685,6 +1000,282 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "through");
     }
 
+    #[test]
+    fn write_bytes_refuses_a_value_that_is_not_a_byte() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("f");
+        let path = path.to_str().unwrap();
+        write_bytes_with(path, &[0, 65, 255], &DynValue::Null).unwrap();
+        for bad in [256, -1] {
+            assert_eq!(
+                write_bytes_with(path, &[65, bad], &DynValue::Null).unwrap_err(),
+                format!("cannot write {path}: byte 1 is {bad}, outside 0..=255")
+            );
+        }
+        assert_eq!(std::fs::read(path).unwrap(), [0, 65, 255]);
+    }
+
+    #[cfg(unix)]
+    fn mode_opts(mode: &str) -> DynValue {
+        DynValue::Map(HashMap::from([(
+            "mode".to_string(),
+            DynValue::String(mode.into()),
+        )]))
+    }
+
+    #[cfg(unix)]
+    fn names_in(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// A reader that has the old file open keeps the whole old contents.
+    #[cfg(unix)]
+    #[test]
+    fn write_replaces_the_file_in_one_step() {
+        use std::io::Read;
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "old contents").unwrap();
+        let mut reader = std::fs::File::open(&path).unwrap();
+        write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
+        let mut seen = String::new();
+        reader.read_to_string(&mut seen).unwrap();
+        assert_eq!(seen, "old contents");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert_eq!(names_in(dir.path()), ["f"], "no temporary file stays");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_mode_applies_only_to_a_new_file() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("f");
+        let path = path.to_str().unwrap();
+        // 0666 shows that the umask does not narrow the mode.
+        write_with(path, b"one", &mode_opts("0666")).unwrap();
+        assert_eq!(meta_int(path, "mode"), 0o666);
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o4751)).unwrap();
+        write_with(path, b"two", &mode_opts("0600")).unwrap();
+        assert_eq!(meta_int(path, "mode"), 0o4751);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "two");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_without_a_mode_creates_the_file_as_the_umask_says() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let ours = dir.path().join("ours");
+        let std = dir.path().join("std");
+        write_with(ours.to_str().unwrap(), b"x", &DynValue::Null).unwrap();
+        std::fs::write(&std, "x").unwrap();
+        assert_eq!(
+            meta_int(ours.to_str().unwrap(), "mode"),
+            meta_int(std.to_str().unwrap(), "mode")
+        );
+    }
+
+    /// Only root can give a file away, so the check is empty for others.
+    #[cfg(unix)]
+    #[test]
+    fn write_keeps_the_owner_of_an_existing_file() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "one").unwrap();
+        // SAFETY: a plain id query with no arguments.
+        if unsafe { libc::geteuid() } != 0 {
+            return;
+        }
+        std::os::unix::fs::chown(&path, Some(1234), Some(2345)).unwrap();
+        let path = path.to_str().unwrap();
+        write_with(path, b"two", &DynValue::Null).unwrap();
+        assert_eq!(meta_int(path, "uid"), 1234);
+        assert_eq!(meta_int(path, "gid"), 2345);
+        assert_eq!(std::fs::read_to_string(path).unwrap(), "two");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_keeps_symlinks_and_creates_a_dangling_target() {
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::create_dir(dir.path().join("sub")).unwrap();
+        // Two links in a chain, the second relative to its own directory.
+        let outer = dir.path().join("outer");
+        std::os::unix::fs::symlink("sub/inner", &outer).unwrap();
+        std::os::unix::fs::symlink("../real", dir.path().join("sub/inner")).unwrap();
+        for content in ["created", "replaced"] {
+            write_with(outer.to_str().unwrap(), content.as_bytes(), &DynValue::Null).unwrap();
+            let real = dir.path().join("real");
+            assert!(!real.is_symlink());
+            assert_eq!(std::fs::read_to_string(real).unwrap(), content);
+        }
+        assert!(outer.is_symlink());
+        assert!(dir.path().join("sub/inner").is_symlink());
+
+        let around = dir.path().join("around");
+        std::os::unix::fs::symlink("around", &around).unwrap();
+        assert!(write_with(around.to_str().unwrap(), b"x", &DynValue::Null).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn write_keeps_hard_links_together() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (a, b) = (dir.path().join("a"), dir.path().join("b"));
+        std::fs::write(&a, "old contents").unwrap();
+        std::fs::hard_link(&a, &b).unwrap();
+        write_with(a.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
+        assert_eq!(std::fs::read_to_string(&b).unwrap(), "new");
+    }
+
+    /// `comm` is a regular file whose directory takes no temporary file.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_falls_back_where_no_file_can_be_renamed() {
+        let comm = "/proc/thread-self/comm";
+        write_with(comm, b"weave-direct", &DynValue::Null).unwrap();
+        assert_eq!(std::fs::read_to_string(comm).unwrap(), "weave-direct\n");
+        write_with("/dev/null", b"x", &DynValue::Null).unwrap();
+        assert!(!Path::new("/dev/null").is_file());
+    }
+
+    /// A user can plant a file or a FIFO of their own in a sticky directory
+    /// and wait for root to write a secret into it. The kernel refuses that
+    /// where the setting is on. The check needs root and is empty elsewhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_refuses_a_file_planted_in_a_sticky_directory() {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let on = |setting: &str| {
+            std::fs::read_to_string(format!("/proc/sys/fs/{setting}"))
+                .is_ok_and(|v| v.trim() != "0")
+        };
+        // SAFETY: a plain id query with no arguments.
+        if unsafe { libc::geteuid() } != 0 {
+            eprintln!("skipped: not root");
+            return;
+        }
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o1777)).unwrap();
+        let no_follow = DynValue::Map(HashMap::from([(
+            "follow_symlinks".to_string(),
+            DynValue::Bool(false),
+        )]));
+        let refused = |path: &Path| {
+            std::os::unix::fs::chown(path, Some(1234), Some(1234)).unwrap();
+            for opts in [&DynValue::Null, &no_follow, &mode_opts("0600")] {
+                let err = write_with(path.to_str().unwrap(), b"secret", opts).unwrap_err();
+                assert!(err.contains("Permission denied"), "{err}");
+            }
+        };
+        if on("protected_regular") {
+            let file = dir.path().join("file");
+            std::fs::write(&file, "planted").unwrap();
+            refused(&file);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "planted");
+        } else {
+            eprintln!("skipped: fs.protected_regular is off");
+        }
+        if on("protected_fifos") {
+            let fifo = dir.path().join("fifo");
+            let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+            // SAFETY: a NUL-terminated path.
+            assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o644) }, 0);
+            // With a reader, a write that is not refused does not block.
+            let _reader = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&fifo)
+                .unwrap();
+            refused(&fifo);
+        } else {
+            eprintln!("skipped: fs.protected_fifos is off");
+        }
+    }
+
+    /// `false` on a file system without this kind of attribute.
+    #[cfg(target_os = "linux")]
+    fn set_xattr(path: &Path, name: &std::ffi::CStr, value: &[u8]) -> bool {
+        use std::os::fd::AsRawFd;
+        let file = std::fs::File::open(path).unwrap();
+        // SAFETY: an open descriptor, a NUL-terminated name, and a buffer
+        // of the length given.
+        let rc = unsafe {
+            libc::fsetxattr(
+                file.as_raw_fd(),
+                name.as_ptr(),
+                value.as_ptr().cast(),
+                value.len(),
+                0,
+            )
+        };
+        rc == 0
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_keeps_extended_attributes() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "old").unwrap();
+        if !set_xattr(&path, c"user.weave", b"abc") {
+            eprintln!("skipped: no user attributes here");
+            return;
+        }
+        write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
+        let new = std::fs::File::open(&path).unwrap();
+        assert_eq!(xattr_value(&new, c"user.weave").unwrap(), b"abc");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    }
+
+    /// The temporary file inherits the directory's default ACL. A file that
+    /// had no ACL must not get one, or a named user gains access to it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_adds_no_default_acl_to_an_existing_file() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "old").unwrap();
+        // Version 2, then (tag, permissions, id): the owner, user 1234, the
+        // group, the mask and others.
+        let none = u32::MAX;
+        let mut acl = 2u32.to_le_bytes().to_vec();
+        for (tag, perm, id) in [
+            (0x01u16, 6u16, none),
+            (0x02, 6, 1234),
+            (0x04, 4, none),
+            (0x10, 6, none),
+            (0x20, 0, none),
+        ] {
+            acl.extend(tag.to_le_bytes());
+            acl.extend(perm.to_le_bytes());
+            acl.extend(id.to_le_bytes());
+        }
+        if !set_xattr(dir.path(), c"system.posix_acl_default", &acl) {
+            eprintln!("skipped: no ACLs here");
+            return;
+        }
+        let acl_of = |path: &Path| {
+            let file = std::fs::File::open(path).unwrap();
+            let names = xattr_names(&file).unwrap();
+            names
+                .iter()
+                .any(|n| n.as_c_str() == c"system.posix_acl_access")
+        };
+        write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert!(!acl_of(&path));
+        // A new file does inherit it, as any created file.
+        let created = dir.path().join("created");
+        write_with(created.to_str().unwrap(), b"x", &DynValue::Null).unwrap();
+        assert!(acl_of(&created));
+    }
+
     #[cfg(unix)]
     #[test]
     fn read_with_no_follow_refuses_a_planted_symlink() {
@@ -727,11 +1318,12 @@ mod tests {
         };
         assert_eq!(
             bad("follow_symlink", DynValue::Bool(false)),
-            "unknown write option 'follow_symlink' (expected follow_symlinks)"
+            "unknown write option 'follow_symlink' (expected follow_symlinks or mode)"
         );
         assert!(bad("follow_symlinks", DynValue::Int(0)).starts_with("follow_symlinks must be"));
+        assert!(bad("mode", DynValue::String("rw".into())).starts_with("mode must be"));
         assert!(parse_write_opts(&DynValue::Int(1)).is_err());
-        assert!(parse_write_opts(&DynValue::Null).unwrap());
+        assert!(parse_write_opts(&DynValue::Null).unwrap().follow);
     }
 
     #[cfg(unix)]

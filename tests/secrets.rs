@@ -217,6 +217,58 @@ fn an_unencrypted_secret_fails_apply_and_validate_too() {
     }
 }
 
+/// The report quotes the source line of the secret. It must not quote the
+/// value, however short it is and however it is escaped.
+#[test]
+fn the_unencrypted_secret_error_does_not_quote_the_value() {
+    for literal in [SECRET, "zq7", r#"zq7\"x\\y"#] {
+        let dir = fixture(&format!("    db_password = secret(\"{literal}\")"));
+        for args in [&["validate", "."][..], &["validate", ".", "--json"][..]] {
+            let (code, stdout, stderr) = run_in(dir.path(), args);
+            let out = format!("{stdout}{stderr}");
+            assert_eq!(code, 2, "{out}");
+            assert!(out.contains("has not been encrypted yet"), "{out}");
+            assert!(out.contains("playbook.wcl:7:19"), "{out}");
+            assert!(!out.contains(SECRET), "{out}");
+            assert!(!out.contains("zq7"), "{out}");
+        }
+        let (_, _, stderr) = run_in(dir.path(), &["validate", "."]);
+        assert!(stderr.contains("db_password = secret(\"***\")"), "{stderr}");
+    }
+
+    for reach in REACHES {
+        let (dir, _) = plain_import_fixture(reach);
+        let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+        assert_eq!(code, 2, "{stderr}");
+        assert!(stderr.contains("shared_pw = secret(\"***\")"), "{stderr}");
+        assert!(!stderr.contains(SECRET), "{stderr}");
+    }
+}
+
+/// Another error on a nearby line quotes the line of the secret too.
+#[test]
+fn an_error_beside_an_unencrypted_secret_does_not_quote_the_value() {
+    for (line, want) in [
+        // A schema error, and text that does not parse.
+        ("  no_such_field = 1", "no_such_field"),
+        ("  let = = 1", "let = = 1"),
+    ] {
+        let dir = plain_fixture();
+        let src = playbook_src(dir.path()).replace("  vars {\n", &format!("{line}\n  vars {{\n"));
+        // One line between the two, so both are in the quoted context.
+        let src = src.replace("  vars {\n    db", "  vars { db");
+        std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+        for args in [&["validate", "."][..], &["validate", ".", "--json"][..]] {
+            let (code, stdout, stderr) = run_in(dir.path(), args);
+            let out = format!("{stdout}{stderr}");
+            assert_eq!(code, 2, "{out}");
+            assert!(out.contains(want), "{out}");
+            assert!(out.contains("***"), "{out}");
+            assert!(!out.contains(SECRET), "{out}");
+        }
+    }
+}
+
 #[test]
 fn a_secret_call_that_cannot_be_rewritten_is_rejected() {
     let dir = fixture("    other = \"x\"\n    db_password = secret(other)");
@@ -545,6 +597,93 @@ fn a_decrypted_value_is_scrubbed_from_the_log_and_reports() {
         !stderr.contains(SECRET),
         "stderr leaked the secret:\n{stderr}"
     );
+}
+
+/// A made-up PEM key. The last line is shorter than the eight bytes from
+/// which a line of a secret is masked on its own.
+const PEM_BODY: [&str; 3] = [
+    "TUlJRXZRSUJBREFOQmdrcWhraUc5dzBCQVFFRkFBU0NCS2N3",
+    "Z2dTakFnRUFBb0lCQVFDN1ZKVFV0OVVzOGNL",
+    "Qe0=",
+];
+
+fn pem() -> String {
+    let label = "PRIVATE KEY";
+    format!(
+        "-----BEGIN {label}-----\n{}\n-----END {label}-----\n",
+        PEM_BODY.join("\n")
+    )
+}
+
+/// `check` prints the key as one text, then line by line, then as JSON, and
+/// fails with a message that holds it indented.
+const LEAKY_CHECK: &str = r##"use value
+use log
+use json
+
+fn check(params: Value) -> Result[CheckResult, string] {
+    let key = ""
+    if let Some(v) = params.get("value") {
+        if let Some(s) = v.as_string() { key = s }
+    }
+    println("whole:\n" + key)
+    let message = "bad key:"
+    for line in key.split("\n") {
+        if line.len() >= 8 {
+            println("  line=" + line)
+            log::warn(line)
+            message = message + "\n    " + line
+        }
+    }
+    println("json=" + json::to_string(params))
+    println("ordinary text")
+    Err(message)
+}
+
+fn apply(params: Value) -> Result[ApplyResult, string] {
+    Ok(ApplyResult::Success)
+}
+"##;
+
+#[test]
+fn a_printed_pem_key_is_masked_in_every_output() {
+    let pem = pem();
+    let dir = fixture(&format!(
+        "    db_password = secret(\"{}\")",
+        pem.replace('\n', "\\n")
+    ));
+    std::fs::write(dir.path().join("pkgs/probe/resources/echo.ws"), LEAKY_CHECK).unwrap();
+    encrypt(dir.path());
+    let env = pw(dir.path());
+
+    for flags in [&[][..], &["--json", "--events-ndjson"][..]] {
+        let log = dir.path().join(format!("run-{}.ndjson", flags.len()));
+        let mut args = vec!["check", ".", "p", "--log-file", log.to_str().unwrap()];
+        args.extend(flags);
+        let (code, stdout, stderr) = run_env(dir.path(), &args, &with_pw(&env));
+        assert_eq!(code, 1, "{stdout}{stderr}");
+        let logged = read(&log);
+
+        // The script ran and every output carries its text.
+        for output in [&stderr, &logged] {
+            assert!(output.contains("line=***"), "{flags:?}: {output}");
+            assert!(output.contains("ordinary text"), "{flags:?}: {output}");
+        }
+        assert!(stdout.contains("bad key:"), "{flags:?}: {stdout}");
+        if !flags.is_empty() {
+            assert!(stderr.contains("step_finished"), "{stderr}");
+            assert!(stderr.contains("bad key:"), "{stderr}");
+        }
+
+        for (name, output) in [("stdout", &stdout), ("stderr", &stderr), ("log", &logged)] {
+            for line in pem.lines() {
+                assert!(
+                    !output.contains(line),
+                    "{flags:?}: {name} leaked `{line}`:\n{output}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
@@ -1182,4 +1321,77 @@ fn a_secret_for_a_number_parameter_fails_validation() {
     let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
     assert_eq!(code, 2, "{stderr}");
     assert!(stderr.contains("expects int"), "{stderr}");
+}
+
+// ---------------------------------------------------------- file rights
+
+/// Run `action` on a playbook and an import that both hold a secret.
+#[cfg(unix)]
+fn rewrite_both(dir: &Path, action: &str) {
+    let env = [
+        ("CONFIG_WEAVE_PASSWORD", PW),
+        ("CONFIG_WEAVE_NEW_PASSWORD", PW2),
+    ];
+    let env = if action == "rekey" {
+        &env[..]
+    } else {
+        &env[..1]
+    };
+    let (code, stdout, stderr) = secrets_cmd(dir, action, env);
+    assert_eq!(code, 0, "{action}: {stdout}{stderr}");
+}
+
+/// A playbook with a `secret()` of its own that imports another one.
+/// Returns the directory and both files.
+#[cfg(unix)]
+fn two_secret_files() -> (tempfile::TempDir, [PathBuf; 2]) {
+    let (dir, import) = plain_import_fixture(Reach::Direct);
+    let playbook = dir.path().join("playbook.wcl");
+    let src = read(&playbook).replace("\"public\"", "secret(\"another-password\")");
+    std::fs::write(&playbook, src).unwrap();
+    (dir, [playbook, import])
+}
+
+#[cfg(unix)]
+#[test]
+fn secrets_commands_keep_the_mode_of_each_file() {
+    use std::os::unix::fs::PermissionsExt;
+    for mode in [0o600, 0o640] {
+        let (dir, files) = two_secret_files();
+        for file in &files {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        for action in ["encrypt", "rekey", "encrypt", "decrypt"] {
+            // The rekey left the values under the second password.
+            if action == "encrypt" && read(&files[0]).contains("CWENC1") {
+                let (code, _, stderr) =
+                    secrets_cmd(dir.path(), "decrypt", &[("CONFIG_WEAVE_PASSWORD", PW2)]);
+                assert_eq!(code, 0, "{stderr}");
+            }
+            let before = files.each_ref().map(|f| read(f));
+            rewrite_both(dir.path(), action);
+            for (file, before) in files.iter().zip(before) {
+                assert_ne!(read(file), before, "{action} did not rewrite the file");
+                let got = std::fs::metadata(file).unwrap().permissions().mode() & 0o7777;
+                assert_eq!(got, mode, "{action} {}: {got:o}", file.display());
+            }
+        }
+    }
+}
+
+/// A link planted at a name that can be guessed must not receive the
+/// plaintext.
+#[cfg(unix)]
+#[test]
+fn decrypt_does_not_write_through_a_planted_temp_file() {
+    let dir = plain_fixture();
+    encrypt(dir.path());
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, "untouched").unwrap();
+    std::os::unix::fs::symlink(&victim, dir.path().join("playbook.wcl.weave-tmp")).unwrap();
+    rewrite_both(dir.path(), "decrypt");
+    assert_eq!(read(&victim), "untouched");
+    let playbook = dir.path().join("playbook.wcl");
+    assert!(std::fs::symlink_metadata(&playbook).unwrap().is_file());
+    assert!(read(&playbook).contains(SECRET));
 }

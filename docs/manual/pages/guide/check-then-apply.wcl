@@ -71,7 +71,9 @@ A step whose apply reports `reboot required` halts the play, and the run
 exits 3 so a wrapper can reboot and run the play again. A step that reports
 `error` also halts the play: the remaining steps report `not run` and the
 run exits 1. Pass `--continue-on-error` to keep dispatching after an error.
-Steps that require the failed step still report `not run`.
+Steps that require the failed step still report `not run`. When a step is
+certain to fail, such as one that reads an unknown variable, apply stops
+before the first step and changes nothing.
 PROSE
 
   h2 "3. Confirm idempotence"

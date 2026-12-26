@@ -124,6 +124,19 @@ windows 0.6x.
   injected through an `Environment` builtin (`__weave_var`), so any value
   shape round-trips without literal serialization. Conditions and
   properties evaluate lazily against that scope at run time.
+- `validate` finds unknown names by opening the documents as a run does,
+  with each gathered name bound to a `__weave_var` that fails with a known
+  text (`VarStore::without_facts`, `vars::is_pending`). WCL's own scoping
+  then decides what is unresolved. Evaluation stops at the first name
+  without a value, so an expression that stops there is also walked in the
+  syntax tree (`engine/names.rs`). The walk reports only a name that nothing
+  can bind. It treats every field, child kind and schema field of the
+  enclosing blocks as bound, so a typo that is also one of those names is
+  left to the planner. A missing *key* (`facts.versoin`) is not an unknown
+  name: only the gatherer knows its keys.
+- This check is a stage of `validate` alone. `check` and `apply` evaluate
+  only their own play, with the overrides that belong to it, so a name that
+  another play or a skipped step needs does not stop them.
 - WCL's block check flags unknown fields but not missing ones, so the
   loader enforces required fields (including the PRD's mandatory
   `description`s) from each block schema's `effective_fields()`.
@@ -195,6 +208,13 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   blank lines, one-liners) and `encrypt` would reformat a hand-authored
   playbook as a side effect of changing one string. Safety rails are
   `wcl set`'s: re-parse, then temp-file + rename.
+- **A rewritten file keeps its rights.** The rename puts a new file in
+  place, so `secrets::rights` first gives the temp file the owner, group,
+  mode and POSIX ACL of the original (on Windows: its DACL, not its owner).
+  The temp file has a random name, starts with mode 0600, and gets its text
+  after its rights, because `decrypt` writes plaintext into it. When the
+  owner or group cannot be kept (a user who is not root rewrites a file of
+  another user), the command fails and changes no file.
 - **Passwords: `$CONFIG_WEAVE_PASSWORD`, `--password-stdin`,
   `--password-file`** — exactly one, never a prompt. A missing password is
   always exit 2 so an automated run fails loudly instead of blocking on a
@@ -221,7 +241,23 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   construction in `engine/run.rs` (step messages come straight from
   scripts), and the docs generator, which elides a blob to `secret(…)`.
   Values under 4 bytes are not registered — masking them would corrupt
-  unrelated output more than it protects.
+  unrelated output more than it protects. A script can print a value in
+  pieces, so `redact::forms` also registers the value without its
+  surrounding whitespace, each trimmed line of a multi-line value, and the
+  JSON, `{:?}` and single-quoted shell form of each. A line needs 8 bytes:
+  a multi-line secret is often a whole file, whose short lines (`{`,
+  `data:`) are ordinary text. A shorter line, such as the end of a PEM body,
+  is masked only as part of the whole value, which is why redirected
+  `print` scrubs its text before it splits it into lines. Other encodings
+  (base64, hex, URL) and parts of a line are not recognised.
+- **Unencrypted values in diagnostics.** The registry does not know a value
+  that nobody encrypted yet, and the error that reports it quotes its line.
+  `secrets::mask` replaces the string literals in every `secret()` call with
+  `***` in the source text before `Diag` renders it, and moves the labels to
+  match. It scans text rather than the AST, because a file that does not
+  parse is quoted too. Line numbers stay right; a column after a masked
+  value on the same line counts the mask, not the value. A `CWENC1` blob
+  stays visible.
 
 ## Composites (post-v1 extension)
 
@@ -326,6 +362,9 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
     `$CONFIG_WEAVE_STATE_DIR` overrides the root on either platform and
     selects the file form on Windows too, which is what makes the resource
     testable without touching the real machine.
+  - Before starting the script, `apply` tests a temporary write in the
+    record directory or opens the registry key with write access. It
+    recreates the directory if the script removed it.
   - It is keyed by `id` **alone**, never by the script's text: editing
     `run` does not run it again. That is the point of the resource rather
     than an oversight, so the record also stores a sha256 of what actually
@@ -341,6 +380,14 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
 - In **check** mode, RebootRequired is an ordinary report status and does
   not halt (check is report-only; halting would gain nothing). Error
   still halts unless `--continue-on-error`. Exit code 3 is apply-only.
+- In **apply** mode a plan that is certain to fail stops the run before the
+  first step, with exit 1 and a full report. Certain means: an unknown name,
+  or a step that also fails to plan with every gathered value left out. A
+  failure that depends on a fact does not stop the run, because the fact can
+  be missing until an earlier step installs what it describes. The next run
+  then plans the step, and refusing to start would keep the earlier step
+  from ever running. `--continue-on-error` runs the other steps, as it does
+  for every error. `check` changes nothing and reports as before.
 - In apply mode a dependency that errored or did not run blocks its
   dependents (`not run` with a message); a *skipped* dependency does not —
   `requires` is ordering, not a success demand.
@@ -353,13 +400,18 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   `secrets::redact` before anything runs, so it is scrubbed at the same
   choke points as a decrypted `secret()`: diagnostics, the script log/print
   bridge (and so `--log-file`), step reports and events. Map keys are names
-  and stay visible; values under `redact`'s 4-character minimum are not
+  and stay visible; values under `redact`'s 4-byte minimum are not
   masked. A name in both var files is an error rather than a precedence
   rule, because either file could be the one meant. A load failure reports
   only a count: a parse or eval diagnostic renders the source line, which
   is the secret.
 - `--var KEY=VALUE` parses VALUE as a WCL expression when possible
-  (`--var count=3` is an int), falling back to a plain string.
+  (`--var count=3` is an int), falling back to a plain string. A KEY that
+  is neither in `vars` nor a `gather` label gives a warning, not an error:
+  the value still binds, and a playbook may read a name it does not declare.
+  With `--events-ndjson` the warning is a `warning` event, so that stderr
+  stays one JSON object per line. The names of a var file are not checked,
+  because one file can serve several playbooks.
 - Gather params must evaluate before variables resolve, so they may
   reference `--var`/`--var-file` overrides but not gatherer results or
   declared vars that depend on them.
@@ -773,8 +825,35 @@ The decision and the rejected alternatives are ADR 0002
   error, then calls `fchmodat(…, AT_SYMLINK_NOFOLLOW)`, which returns
   `EOPNOTSUPP` if a link is swapped in between, so the refusal holds
   without a race. A string mode is octal digits only (`"0700"`, no `0o`).
-- `fs::write_with` / `write_bytes_with` take `{follow_symlinks}`
-  (default `true`, so `Null` is `write`). `false` opens with `O_NOFOLLOW`
+- `fs::write`, `write_bytes`, `write_with` and `write_bytes_with` replace
+  the file atomically on Unix: a `.weave-*` temporary file beside the
+  target, synced, then renamed over it. A crash can leave that temporary
+  file, never a cut target.
+  - The target is opened for writing first, so the kernel's checks still
+    apply, though a rename needs only access to the directory. A read-only
+    file stays an `Err` for a non-root run, and `fs.protected_symlinks`
+    and `O_NOFOLLOW` hold. The open has `O_CREAT` although the file exists:
+    `fs.protected_regular` and `fs.protected_fifos`, which refuse a file
+    that another user planted in a sticky directory such as `/tmp`, apply
+    only to an open with that flag.
+  - An existing file keeps its owner, mode and (Linux) extended
+    attributes, thus its ACL and SELinux label. File capabilities go, as a
+    write in place drops them.
+  - The write is direct, thus not atomic, when the target cannot be renamed
+    over (a bind mount), the directory takes no temporary file, the owner
+    or an attribute cannot be kept, the file has other hard links, or the
+    target is not a regular file. A full disk or a failed write is an
+    `Err` and never falls back: the direct write would cut the file.
+  - Windows writes directly: a rename there would drop the file's owner,
+    ACL and alternate streams.
+  - `mode` in the options (Unix only, `Err` on Windows, values as for
+    `chmod`) is for a file that the call creates, and the umask does not
+    narrow it. The file is `0600` until its contents are complete. An
+    existing file keeps its mode.
+  - A byte outside 0 to 255 is an `Err` before the target is touched, as in
+    `encoding`. Earlier releases truncated it (`256` became `0`).
+- `fs::write_with` / `write_bytes_with` take `{follow_symlinks, mode}`
+  (`follow_symlinks` defaults to `true`, so `Null` is `write`). `false` opens with `O_NOFOLLOW`
   on Unix, so a final symlink fails the open itself (`ELOOP`, reported as
   a named refusal) with no race. Windows has no equivalent flag on
   `std::fs::OpenOptions` that still writes the file, so it lstats and
