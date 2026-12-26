@@ -130,6 +130,22 @@ mod tests {
     }
 
     #[test]
+    fn stderr_tail_keeps_error_and_cause() {
+        let stderr = "Error: copy failed\n\nCaused by:\n    deadline has elapsed\n";
+        let expected = "Error: copy failed / Caused by: / deadline has elapsed";
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+    }
+
+    #[test]
+    fn output_tail_keeps_error_and_numbered_causes() {
+        let stderr = "starting\nError: gather failed\n\nCaused by:\n    0: read failed\n    1: timeout\n";
+        let expected = "Error: gather failed / Caused by: / 0: read failed / 1: timeout";
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+    }
+
+    #[test]
     fn stderr_tail_of_plain_output_is_unchanged() {
         let stderr = "step one\nstep two\nstep three\nstep four\n";
         assert_eq!(
