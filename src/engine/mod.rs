@@ -4,6 +4,7 @@
 pub mod dag;
 pub mod events;
 pub mod gather;
+pub mod names;
 pub mod run;
 pub mod scripts;
 pub mod status;
