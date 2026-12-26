@@ -9,7 +9,7 @@ use wscript::Module;
 
 /// Narrow script ints to bytes, rejecting anything outside 0..=255 rather
 /// than truncating it into a different byte.
-fn to_bytes(values: &[i64]) -> Result<Vec<u8>, String> {
+pub(super) fn to_bytes(values: &[i64]) -> Result<Vec<u8>, String> {
     values
         .iter()
         .enumerate()
