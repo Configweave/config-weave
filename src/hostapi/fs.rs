@@ -233,6 +233,7 @@ fn lexists(path: &str) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
+#[derive(Debug)]
 struct WriteOpts {
     follow: bool,
     /// The permission bits of a file that the write creates.
@@ -306,7 +307,8 @@ fn write_with(path: &str, content: &[u8], opts: &DynValue) -> Result<(), String>
 
 /// The bytes are checked before the target is touched.
 fn write_bytes_with(path: &str, content: &[i64], opts: &DynValue) -> Result<(), String> {
-    let bytes = super::encoding::to_bytes(content).map_err(|e| format!("cannot write {path}: {e}"))?;
+    let bytes =
+        super::encoding::to_bytes(content).map_err(|e| format!("cannot write {path}: {e}"))?;
     write_with(path, &bytes, opts)
 }
 
@@ -620,9 +622,7 @@ fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<V
 /// Ask for the size, then read. A value that grows in between is ERANGE.
 #[cfg(target_os = "linux")]
 fn read_xattr(call: impl Fn(*mut u8, usize) -> libc::ssize_t) -> std::io::Result<Vec<u8>> {
-    let size = |n: libc::ssize_t| {
-        usize::try_from(n).map_err(|_| std::io::Error::last_os_error())
-    };
+    let size = |n: libc::ssize_t| usize::try_from(n).map_err(|_| std::io::Error::last_os_error());
     let len = size(call(std::ptr::null_mut(), 0))?;
     if len == 0 {
         return Ok(Vec::new());
@@ -1143,7 +1143,13 @@ mod tests {
         let name = c"user.weave";
         // SAFETY: an open descriptor, a NUL-terminated name, a 3-byte buffer.
         let rc = unsafe {
-            libc::fsetxattr(file.as_raw_fd(), name.as_ptr(), c"abc".as_ptr().cast(), 3, 0)
+            libc::fsetxattr(
+                file.as_raw_fd(),
+                name.as_ptr(),
+                c"abc".as_ptr().cast(),
+                3,
+                0,
+            )
         };
         if rc != 0 {
             return;

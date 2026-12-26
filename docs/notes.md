@@ -818,8 +818,32 @@ The decision and the rejected alternatives are ADR 0002
   error, then calls `fchmodat(…, AT_SYMLINK_NOFOLLOW)`, which returns
   `EOPNOTSUPP` if a link is swapped in between, so the refusal holds
   without a race. A string mode is octal digits only (`"0700"`, no `0o`).
-- `fs::write_with` / `write_bytes_with` take `{follow_symlinks}`
-  (default `true`, so `Null` is `write`). `false` opens with `O_NOFOLLOW`
+- `fs::write`, `write_bytes`, `write_with` and `write_bytes_with` replace
+  the file atomically on Unix: a `.weave-*` temporary file beside the
+  target, synced, then renamed over it. A crash can leave that temporary
+  file, never a cut target.
+  - The target is opened for writing first, so the kernel's checks still
+    apply, though a rename needs only access to the directory. A read-only
+    file stays an `Err` for a non-root run, and `fs.protected_symlinks`
+    and `O_NOFOLLOW` hold.
+  - An existing file keeps its owner, mode and (Linux) extended
+    attributes, thus its ACL and SELinux label. File capabilities go, as a
+    write in place drops them.
+  - The write is direct, thus not atomic, when the target cannot be renamed
+    over (a bind mount), the directory takes no temporary file, the owner
+    or an attribute cannot be kept, the file has other hard links, or the
+    target is not a regular file. A full disk or a failed write is an
+    `Err` and never falls back: the direct write would cut the file.
+  - Windows writes directly: a rename there would drop the file's owner,
+    ACL and alternate streams.
+  - `mode` in the options (Unix only, `Err` on Windows, values as for
+    `chmod`) is for a file that the call creates, and the umask does not
+    narrow it. The file is `0600` until its contents are complete. An
+    existing file keeps its mode.
+  - A byte outside 0 to 255 is an `Err` before the target is touched, as in
+    `encoding`. Earlier releases truncated it (`256` became `0`).
+- `fs::write_with` / `write_bytes_with` take `{follow_symlinks, mode}`
+  (`follow_symlinks` defaults to `true`, so `Null` is `write`). `false` opens with `O_NOFOLLOW`
   on Unix, so a final symlink fails the open itself (`ELOOP`, reported as
   a named refusal) with no race. Windows has no equivalent flag on
   `std::fs::OpenOptions` that still writes the file, so it lstats and
