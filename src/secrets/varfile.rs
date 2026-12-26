@@ -22,15 +22,7 @@ use crate::diag::Diag;
 /// evaluation diagnostic renders the offending source line, and that line
 /// is the secret.
 pub fn load_secret_var_file(path: &Path) -> Result<Vec<(String, Value)>, Vec<Diag>> {
-    let vars = crate::engine::vars::load_var_file(path).map_err(|diags| {
-        vec![Diag::bare(format!(
-            "{}: the secret var file has {} error(s); they are not shown because they \
-             would quote its values. Load a copy with placeholder values through \
-             --var-file to see them",
-            path.display(),
-            diags.len()
-        ))]
-    })?;
+    let vars = crate::engine::vars::load_var_file(path, true)?;
     for (name, value) in &vars {
         let dv = crate::convert::wcl_to_dyn(value).map_err(|_| {
             vec![Diag::bare(format!(

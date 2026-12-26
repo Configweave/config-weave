@@ -13,6 +13,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::sync::Arc;
 
+use wcl_lang::ast::Item;
 use wcl_lang::{Document, Environment, EvalError, Value, from_fn};
 
 use crate::diag::Diag;
@@ -261,17 +262,66 @@ fn parse_value(raw: &str) -> Value {
 /// The file is parsed directly (no document schema applies) and each
 /// field's expression evaluates standalone, so var files are flat
 /// `name = value` collections.
-pub fn load_var_file(path: &Path) -> Result<Vec<(String, Value)>, Vec<Diag>> {
-    let source = std::fs::read_to_string(path)
-        .map_err(|e| vec![Diag::bare(format!("cannot read {}: {e}", path.display()))])?;
+pub fn load_var_file(path: &Path, secret: bool) -> Result<Vec<(String, Value)>, Vec<Diag>> {
+    // Parse and evaluation diagnostics can include the entire source line.
+    let report = |diags: Vec<Diag>| {
+        if secret {
+            vec![Diag::bare(format!(
+                "{}: the secret var file has {} error(s); they are not shown because they \
+                 would quote its values. Load a copy with placeholder values through \
+                 --var-file to see them",
+                path.display(),
+                diags.len()
+            ))]
+        } else {
+            diags
+        }
+    };
+    let source = std::fs::read_to_string(path).map_err(|e| {
+        let message = format!("cannot read {}: {e}", path.display());
+        report(vec![Diag::bare(message)])
+    })?;
     let parsed = wcl_lang::parse_for_edit(&source, path.display().to_string())
-        .map_err(|e| vec![Diag::from_parse(e)])?;
-    let scratch = Document::open("", "<var-file>").map_err(|e| vec![Diag::from_parse(e)])?;
+        .map_err(|e| report(vec![Diag::from_parse(e)]))?;
 
+    // Only report syntax kinds and identifiers, never labels, paths or values.
+    let mut unexpected = Vec::new();
+    let (mut offset, mut line) = (0, 1);
+    for item in &parsed.items {
+        let kind = match item {
+            Item::Field(_) => continue,
+            Item::Block(b) => format!("block '{}'", b.kind),
+            Item::Let(l) if l.fn_syntax => format!("function '{}'", l.name),
+            Item::Let(l) => format!("let binding '{}'", l.name),
+            Item::Table(t) => format!("table '{}'", t.field_name),
+            Item::Import(_) => "import".into(),
+            Item::TypeDecl(_) => "type declaration".into(),
+            Item::InterfaceDecl(_) => "interface declaration".into(),
+            Item::UnionDecl(_) => "union declaration".into(),
+            Item::NamespaceDecl(_) => "namespace declaration".into(),
+            Item::UseDecl(_) => "use declaration".into(),
+            Item::SymbolSetDecl(_) => "symbol_set declaration".into(),
+            Item::ConnectionDecl(_) => "connection declaration".into(),
+            Item::Connection(_) => "connection statement".into(),
+            _ => "top-level item".into(),
+        };
+        let start = item.span().start;
+        line += source[offset..start].matches('\n').count();
+        offset = start;
+        unexpected.push(Diag::bare(format!(
+            "{}:{line}: unexpected {kind}, expected name = value",
+            path.display()
+        )));
+    }
+    if !unexpected.is_empty() {
+        return Err(unexpected);
+    }
+
+    let scratch = Document::open("", "<var-file>").map_err(|e| report(vec![Diag::from_parse(e)]))?;
     let mut out = Vec::new();
     let mut diags = Vec::new();
     for item in &parsed.items {
-        if let wcl_lang::ast::Item::Field(f) = item {
+        if let Item::Field(f) = item {
             if !is_identifier(&f.name) {
                 diags.push(Diag::bare(format!(
                     "{}: variable '{}' is not a valid identifier",
@@ -289,7 +339,7 @@ pub fn load_var_file(path: &Path) -> Result<Vec<(String, Value)>, Vec<Diag>> {
     if diags.is_empty() {
         Ok(out)
     } else {
-        Err(diags)
+        Err(report(diags))
     }
 }
 
