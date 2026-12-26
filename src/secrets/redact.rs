@@ -4,10 +4,14 @@
 //! Registration happens in the `secret()` builtin, as values are handed to
 //! the evaluator, and for every value a caller supplies through
 //! `--secret-var-file` (see [`super::varfile`]) — so the registry only ever
-//! holds values this run decrypted or was told are secret. Scrubbing is applied at the output choke points
-//! (diagnostics, the script log/print bridge, run reports and the event
+//! holds values this run decrypted or was told are secret. Scrubbing is
+//! applied at the output choke points (diagnostics, the script log/print bridge, run reports and the event
 //! stream), because a resource script is free to echo a parameter it was
 //! given and nothing downstream can tell that string from any other.
+//!
+//! A script need not echo the value as one piece, so [`forms`] registers
+//! more than the value itself. An encoding of it (base64, hex, a URL) is
+//! *not* recognised.
 
 use std::sync::{OnceLock, RwLock};
 
@@ -19,6 +23,12 @@ pub const MASK: &str = "***";
 /// would protect (and such a "secret" is not one).
 const MIN_LEN: usize = 4;
 
+/// The same limit for one line of a multi-line value. It is higher because
+/// such a value is often a file, whose short lines (`{`, `data:`, `true`)
+/// are ordinary text. What it lets through is at most seven bytes of a key,
+/// and only when a script prints that line apart from the rest.
+const MIN_LINE_LEN: usize = 8;
+
 fn registry() -> &'static RwLock<Vec<String>> {
     static REG: OnceLock<RwLock<Vec<String>>> = OnceLock::new();
     REG.get_or_init(|| RwLock::new(Vec::new()))
@@ -26,18 +36,48 @@ fn registry() -> &'static RwLock<Vec<String>> {
 
 /// Record a secret value so later output can be scrubbed of it.
 pub fn register(plaintext: &str) {
-    if plaintext.len() < MIN_LEN {
+    let forms = forms(plaintext);
+    if forms.is_empty() {
         return;
     }
     let Ok(mut reg) = registry().write() else {
         return;
     };
-    if !reg.iter().any(|s| s == plaintext) {
-        reg.push(plaintext.to_string());
-        // Longest first, so a secret that contains another is masked
-        // whole rather than left with a `***` hole in the middle.
-        reg.sort_by_key(|s| std::cmp::Reverse(s.len()));
+    for form in forms {
+        if !reg.contains(&form) {
+            reg.push(form);
+        }
     }
+    // Longest first, so a secret that contains another is masked whole
+    // rather than left with a `***` hole in the middle.
+    reg.sort_by_key(|s| std::cmp::Reverse(s.len()));
+}
+
+/// Every text that gives `secret` away: the value and each of its lines,
+/// without the whitespace around them, and each of those as a script or an
+/// error message quotes it (JSON, `{:?}`, a single-quoted shell word).
+fn forms(secret: &str) -> Vec<String> {
+    let whole = secret.trim();
+    let mut plain = vec![secret, whole];
+    plain.retain(|s| s.len() >= MIN_LEN);
+    if whole.contains('\n') {
+        plain.extend(
+            whole
+                .lines()
+                .map(str::trim)
+                .filter(|line| line.len() >= MIN_LINE_LEN),
+        );
+    }
+    let mut out = Vec::new();
+    for s in plain {
+        // Both writers put the text between two double quotes.
+        let unquote = |quoted: String| quoted[1..quoted.len() - 1].to_string();
+        out.push(s.to_string());
+        out.push(unquote(serde_json::Value::from(s).to_string()));
+        out.push(unquote(format!("{s:?}")));
+        out.push(s.replace('\'', r"'\''"));
+    }
+    out
 }
 
 /// Replace every registered plaintext in `text` with [`MASK`].
@@ -96,6 +136,41 @@ mod tests {
         register("outer-secret-inner-part");
         register("inner-part");
         assert_eq!(scrub("outer-secret-inner-part"), MASK);
+    }
+
+    #[test]
+    fn masks_each_line_of_a_multi_line_value() {
+        register("-----BEGIN REDACT PROBE-----\r\n  redact-probe-body\r\nshort==\r\n");
+        assert_eq!(scrub("-----BEGIN REDACT PROBE-----"), MASK);
+        assert_eq!(scrub("key: redact-probe-body;"), format!("key: {MASK};"));
+        // Seven bytes: under the minimum for a line, so ordinary text with
+        // the same characters stays readable.
+        assert_eq!(scrub("a short== b"), "a short== b");
+    }
+
+    #[test]
+    fn a_line_is_masked_from_eight_bytes_on() {
+        register("lineof8b\nlineof7\nredact-probe-min-line");
+        assert_eq!(scrub("lineof8b lineof7"), format!("{MASK} lineof7"));
+    }
+
+    #[test]
+    fn masks_a_value_printed_without_its_surrounding_whitespace() {
+        register("  trim-probe\n");
+        assert_eq!(scrub("[trim-probe]"), format!("[{MASK}]"));
+    }
+
+    #[test]
+    fn masks_the_quoted_forms_of_a_value() {
+        let secret = "quote-\"probe\\it's\u{1b}\nab";
+        register(secret);
+        for quoted in [
+            format!("{secret:?}"),
+            serde_json::Value::from(secret).to_string(),
+        ] {
+            assert_eq!(scrub(&quoted), format!("\"{MASK}\""));
+        }
+        assert_eq!(scrub(&shell_words::quote(secret)), format!("'{MASK}'"));
     }
 
     #[test]

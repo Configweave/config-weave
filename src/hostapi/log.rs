@@ -61,6 +61,14 @@ pub fn emit(level: Level, msg: &str) {
     });
 }
 
+/// Emit `text` one line at a time. The whole text is scrubbed before it is
+/// split: a line of a multi-line secret can be too short to be masked alone.
+pub fn emit_lines(level: Level, text: &str) {
+    for line in crate::secrets::redact::scrub(text).lines() {
+        emit(level, line);
+    }
+}
+
 pub fn module() -> Module {
     let mut m = Module::new("log");
     m.doc("Structured logging with step context attached");

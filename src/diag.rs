@@ -4,8 +4,12 @@
 //! compile errors all look the same on the terminal.
 
 use std::path::Path;
+use std::sync::Arc;
 
-use miette::{LabeledSpan, NamedSource};
+use miette::{Diagnostic, LabeledSpan, NamedSource, SourceSpan};
+
+use crate::secrets::mask::MaskedSource;
+use crate::secrets::redact::scrub;
 
 /// One rendered diagnostic. The message is kept separately so `--json`
 /// output and tests can consume it without ANSI noise.
@@ -22,13 +26,38 @@ pub struct Diag {
 /// attaches the surrounding source, and a WCL evaluation error can quote
 /// the value that caused it.
 fn finish(message: String, rendered: String) -> Diag {
-    if crate::secrets::redact::active() {
-        return Diag {
-            message: crate::secrets::redact::scrub(&message),
-            rendered: crate::secrets::redact::scrub(&rendered),
+    Diag {
+        message: scrub(&message),
+        rendered: scrub(&rendered),
+    }
+}
+
+/// Render `md` against the WCL text it points into, with the argument of
+/// every `secret()` in that text masked: a value nobody encrypted yet is
+/// not known to the redactor. The texts of `md` are scrubbed before
+/// rendering too, because miette wraps a long one, and a secret with a line
+/// break in it no longer matches.
+fn finish_source(mut md: miette::MietteDiagnostic, name: &str, source: &str) -> Diag {
+    let masked = MaskedSource::new(source);
+    md.message = scrub(&md.message);
+    md.help = md.help.map(|h| scrub(&h));
+    for label in md.labels.iter_mut().flatten() {
+        let span = mask_span(&masked, label.inner());
+        let text = label.label().map(scrub);
+        *label = if label.primary() {
+            LabeledSpan::new_primary_with_span(text, span)
+        } else {
+            LabeledSpan::new_with_span(text, span)
         };
     }
-    Diag { message, rendered }
+    let message = md.message.clone();
+    let report = miette::Report::from(md).with_source_code(NamedSource::new(name, masked.text));
+    finish(message, format!("{report:?}"))
+}
+
+fn mask_span(masked: &MaskedSource, span: &SourceSpan) -> SourceSpan {
+    let (start, end) = masked.span((span.offset(), span.offset() + span.len()));
+    (start..end).into()
 }
 
 impl Diag {
@@ -47,19 +76,17 @@ impl Diag {
         source: &str,
         span: (usize, usize),
     ) -> Diag {
-        let message = message.into();
-        let md = miette::MietteDiagnostic::new(message.clone())
+        let md = miette::MietteDiagnostic::new(message)
             .with_labels(vec![LabeledSpan::at(span.0..span.1, label.into())]);
-        let report = miette::Report::from(md).with_source_code(NamedSource::new(
-            file.display().to_string(),
-            source.to_string(),
-        ));
-        let rendered = format!("{report:?}");
-        finish(message, rendered)
+        finish_source(md, &file.display().to_string(), source)
     }
 
     /// Wrap a WCL parse error (it already carries its source).
-    pub fn from_parse(err: wcl_lang::ParseError) -> Diag {
+    pub fn from_parse(mut err: wcl_lang::ParseError) -> Diag {
+        if let wcl_lang::ParseError::Syntax(first) = &mut err {
+            mask_syntax_error(first);
+            first.others.iter_mut().for_each(mask_syntax_error);
+        }
         let message = err.to_string();
         let rendered = render_report(err);
         finish(message, rendered)
@@ -68,13 +95,17 @@ impl Diag {
     /// Wrap a WCL evaluation/schema error, attaching the source it points
     /// into.
     pub fn from_eval(err: wcl_lang::EvalError, file: &Path, source: &str) -> Diag {
-        let message = err.to_string();
-        let report = miette::Report::new(err).with_source_code(NamedSource::new(
-            file.display().to_string(),
-            source.to_string(),
-        ));
-        let rendered = format!("{report:?}");
-        finish(message, rendered)
+        let mut md = miette::MietteDiagnostic::new(err.to_string());
+        md.code = err.code().map(|c| c.to_string());
+        md.severity = err.severity();
+        md.help = err.help().map(|h| h.to_string());
+        md.url = err.url().map(|u| u.to_string());
+        md.labels = err.labels().map(Iterator::collect);
+        // The error knows its own file when that is not `file`: an import.
+        match err.origin() {
+            Some(origin) => finish_source(md, origin.name(), origin.inner()),
+            None => finish_source(md, &file.display().to_string(), source),
+        }
     }
 
     /// Wrap wscript compile diagnostics.
@@ -134,6 +165,15 @@ impl Diag {
             })
             .collect()
     }
+}
+
+/// [`finish_source`] for an error that renders itself.
+fn mask_syntax_error(err: &mut wcl_lang::SyntaxError) {
+    let masked = MaskedSource::new(err.src.inner());
+    err.span = mask_span(&masked, &err.span);
+    err.related_span = err.related_span.map(|s| mask_span(&masked, &s));
+    let name = err.src.name().to_string();
+    err.src = NamedSource::new(name, Arc::from(masked.text));
 }
 
 fn render_report(err: impl miette::Diagnostic + Send + Sync + 'static) -> String {
