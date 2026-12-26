@@ -299,6 +299,11 @@ pub struct ShellScript<'a> {
 }
 
 impl ShellScript<'_> {
+    pub fn run_for(&self, budget: Duration) -> Result<ExecOutput, Diag> {
+        let argv = self.argv.each_ref().map(String::as_str);
+        self.guest.t.exec_for(&argv, budget)
+    }
+
     pub fn run(&self) -> Result<ExecOutput, Diag> {
         let argv: Vec<&str> = self.argv.iter().map(String::as_str).collect();
         self.guest.t.exec(&argv)
@@ -655,6 +660,10 @@ pub(crate) mod fake {
     impl Transport for FakeGuest {
         fn os(&self) -> GuestOs {
             self.os
+        }
+
+        fn exec_for(&self, argv: &[&str], _budget: Duration) -> Result<ExecOutput, Diag> {
+            self.exec(argv)
         }
 
         fn exec(&self, argv: &[&str]) -> Result<ExecOutput, Diag> {

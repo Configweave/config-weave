@@ -458,7 +458,11 @@ impl super::backend::Transport for Probing<'_> {
     }
 
     fn exec(&self, argv: &[&str]) -> Result<ExecOutput, Diag> {
-        self.0.exec_timeout(argv, PROBE_TIMEOUT_SECS)
+        self.0.exec_timeout(argv, PROBE_TIMEOUT_SECS, None)
+    }
+
+    fn exec_for(&self, argv: &[&str], budget: Duration) -> Result<ExecOutput, Diag> {
+        self.0.exec_for(argv, budget)
     }
 
     fn copy_in(&self, src: &Path, dest: &str) -> Result<(), Diag> {
@@ -477,6 +481,15 @@ impl super::backend::Transport for VmlabInstance {
 
     fn exec(&self, argv: &[&str]) -> Result<ExecOutput, Diag> {
         VmlabInstance::exec(self, argv)
+    }
+
+    fn exec_for(&self, argv: &[&str], budget: Duration) -> Result<ExecOutput, Diag> {
+        // vmlab accepts whole seconds. Enforce the precise budget locally
+        // too, including when the CLI itself stops responding.
+        let secs = budget
+            .as_secs()
+            .saturating_add(u64::from(budget.subsec_nanos() != 0));
+        self.exec_timeout(argv, &secs.to_string(), Some(budget))
     }
 
     fn copy_in(&self, src: &Path, dest: &str) -> Result<(), Diag> {
@@ -619,12 +632,17 @@ impl VmlabInstance {
     /// Run argv inside the instance. The working directory is
     /// unspecified — the runner always passes absolute paths.
     pub fn exec(&self, argv: &[&str]) -> Result<ExecOutput, Diag> {
-        self.exec_timeout(argv, EXEC_TIMEOUT_SECS)
+        self.exec_timeout(argv, EXEC_TIMEOUT_SECS, None)
     }
 
     /// As [`VmlabInstance::exec`], with vmlab's guest-exec timeout set to
     /// `timeout_secs`.
-    fn exec_timeout(&self, argv: &[&str], timeout_secs: &str) -> Result<ExecOutput, Diag> {
+    fn exec_timeout(
+        &self,
+        argv: &[&str],
+        timeout_secs: &str,
+        budget: Option<Duration>,
+    ) -> Result<ExecOutput, Diag> {
         let mut args = if self.is_vm() {
             vec![
                 "exec",
@@ -644,7 +662,12 @@ impl VmlabInstance {
             ]
         };
         args.extend_from_slice(argv);
-        let out = self.run(&args)?;
+        let out = match budget {
+            Some(limit) => self
+                .run_deadline(&args, limit)?
+                .ok_or_else(|| Diag::bare("guest command timed out"))?,
+            None => self.run(&args)?,
+        };
         Ok(ExecOutput {
             exit_code: out.status.code().unwrap_or(-1),
             stdout: String::from_utf8_lossy(&out.stdout).into_owned(),
@@ -840,7 +863,7 @@ mod tests {
         (script, log)
     }
 
-    /// A stand-in vmlab CLI whose every verb succeeds, logging as
+    /// A stand-in CLI that succeeds unless given the hang marker, logging as
     /// [`hanging_vmlab`] does.
     #[cfg(unix)]
     fn obliging_vmlab(dir: &Path) -> (PathBuf, PathBuf) {
@@ -850,7 +873,8 @@ mod tests {
         std::fs::write(
             &script,
             format!(
-                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\nexit 0\n",
+                "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n\
+                 case \"$*\" in *hang-ready*) exec sleep 5 ;; esac\nexit 0\n",
                 log.display()
             ),
         )
@@ -885,6 +909,17 @@ mod tests {
             .unwrap();
         let calls = std::fs::read_to_string(log).unwrap();
         assert!(calls.contains("exec box --timeout 7 -- sh -c"), "{calls}");
+
+        let start = std::time::Instant::now();
+        let err = crate::testlab::runner::await_ready(
+            &wd,
+            "hang-ready",
+            Duration::from_millis(300),
+            Duration::from_secs(3),
+        )
+        .unwrap_err();
+        assert!(err.message.contains("timed out"), "{}", err.message);
+        assert!(start.elapsed() < Duration::from_secs(3));
     }
 
     #[cfg(unix)]

@@ -1025,7 +1025,9 @@ below). Bindings fixed here:
   every 3s until it exits 0; past `ready_timeout` (default 300s) the test
   is an **error** — "the instance did not become ready", with the last
   exit code and output tail — never a failure, since no assertion was
-  ever reached. A transport failure counts as one more failed attempt.
+  ever reached. Each command and retry pause is limited to the time
+  remaining, including when the vmlab CLI hangs. A transport failure
+  counts as one more failed attempt.
   It is per test (grouped tests each run their own) and comes after the
   steady-agent wait, so it judges the *workload* (a service started, a
   first-boot task finished), not the agent. Verified on
