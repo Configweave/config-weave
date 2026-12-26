@@ -205,7 +205,8 @@ under `-Command`. End any script whose exit code matters (a guard, an
 
 ### Shell options map
 
-Pass `Value::Null` for defaults. Any other key is an `Err`.
+Pass `Value::Null` for defaults or a `Value::Map` to override them.
+Keys outside this table return an `Err`.
 
 | Key | Type | Meaning |
 |---|---|---|
@@ -258,16 +259,20 @@ Pass `Value::Null` for defaults. Any other key is an `Err`.
 | Key | Type | Meaning |
 |---|---|---|
 | `headers` | map of string | request headers; a non-string value is an `Err` |
-| `timeout` | int or float | seconds before the request is abandoned |
+| `timeout` | int or float | Total seconds per request, including redirects and body. Defaults to 60 for `get` and `post`. No total limit by default for `download`. |
+| `idle_timeout` | int or float | `download` only. Seconds per network read, write, DNS lookup or connection setup. Defaults to 60. |
 | `redirects` | bool | follow redirects, default `true` |
 | `retries` | int | `download` only: extra attempts after the first, default `0` |
 | `size` | int | `download` only: expected byte count of the file |
 | `sha256` | string | `download` only: expected SHA-256 of the file, 64 hex digits, any case |
 
-`get`/`post` reject `retries`, `size` and `sha256` as unknown keys.
+`get` and `post` reject `idle_timeout`, `retries`, `size` and `sha256` as unknown keys.
 
 ### download behaviour
 
+- Each network read gets a fresh `idle_timeout`, so a download that keeps
+  receiving data can run for hours. Set `timeout` to cap the total time per
+  attempt. Each retry starts with fresh limits.
 - Streams into `<dest>.part` in the same directory, fsyncs, and renames onto
   `dest` only after every check passes. On failure `.part` is removed and an
   existing `dest` is untouched, so `fs::exists(dest)` never sees a partial
