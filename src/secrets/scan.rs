@@ -51,6 +51,7 @@ pub fn scan(src: &Source) -> Vec<SecretCall> {
 }
 
 /// Parse and scan a source string.
+#[cfg(test)]
 pub fn scan_source(source: &str, name: &str) -> Result<Vec<SecretCall>, wcl_lang::ParseError> {
     Ok(scan(&wcl_lang::parse_for_edit(source, name.to_string())?))
 }

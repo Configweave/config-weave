@@ -28,8 +28,8 @@ pub struct FieldValue {
 pub enum FieldValueError {
     /// The value references a variable, which only binds after the gather
     /// phase, or holds a `secret()` while no password is bound. Validation
-    /// defers these to run time; at run time an
-    /// unresolved reference is a real failure, so the error is carried.
+    /// defers these to run time; at run time either is a real failure, so
+    /// the error is carried.
     Unresolved(EvalError),
     /// WCL evaluation failed.
     Eval(EvalError),
