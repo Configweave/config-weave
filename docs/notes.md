@@ -897,6 +897,8 @@ The decision and the rejected alternatives are ADR 0002
   punctuation or starting with `0`. Underscores stay readable except in
   the package part of a member page, where they would hide the boundary
   between the package and member names.
+- Generated examples fold multiline parameter descriptions into a
+  single line so each description stays inside its `//` comment.
 - `config-weave docs` does **not** embed WCL's renderer. It emits the wdoc
   source (`<out>/_weave_docs.wcl`) and shells out to the `wcl` CLI
   (`wcl wdoc build <src> --out <dir>`) — so the binary defers to the
