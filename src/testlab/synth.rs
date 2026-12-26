@@ -518,6 +518,23 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), Diag> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn scenario_maps_and_nulls_are_wcl_literals() {
+        use wscript_std::DynValue;
+
+        let map = DynValue::Map(
+            [("a-b".into(), DynValue::List(vec![DynValue::Null]))]
+                .into_iter()
+                .collect(),
+        );
+        let src = render_value(&map);
+        let expr = wcl_lang::parse_expr(&src, "test.wcl").unwrap();
+        let doc = wcl_lang::Document::open("", "test.wcl").unwrap();
+        doc.eval_expr(&expr).unwrap();
+        assert_eq!(src, r#"{"a-b": [null]}"#);
+        assert_eq!(render_value(&DynValue::Null), "null");
+    }
+
     /// The synthesized directory must itself pass the full validation
     /// pipeline — the invariant that makes in-container exit-2 runs a
     /// bug signal rather than an expected failure mode.

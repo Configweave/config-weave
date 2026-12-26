@@ -417,7 +417,12 @@ fn prepare_test(test: &TestDecl, ctx: &TestCtx, wd: &Workdir, pause: Duration) -
 /// became ready, with the last attempt's exit code and output. A transport
 /// failure counts as one more failed attempt: the guest may be what is not
 /// ready yet.
-fn await_ready(wd: &Workdir, script: &str, timeout: Duration, pause: Duration) -> Result<(), Diag> {
+pub(super) fn await_ready(
+    wd: &Workdir,
+    script: &str,
+    timeout: Duration,
+    pause: Duration,
+) -> Result<(), Diag> {
     let staged = wd.script("ready", script)?;
     let start = Instant::now();
     let result = loop {

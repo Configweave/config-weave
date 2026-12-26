@@ -1034,6 +1034,22 @@ fn emit_decl_table(w: &mut String, params: &[ParamDecl], heading: &str, noun: &s
 mod tests {
     use super::*;
 
+    #[test]
+    fn page_ids_distinguish_package_boundaries() {
+        for page in [resource_page, composite_page, probe_page, gatherer_page] {
+            assert_ne!(page("a_b", "c"), page("a", "b_c"));
+        }
+    }
+
+    #[test]
+    fn multiline_descriptions_stay_inside_example_comments() {
+        let (_dir, pb) = wait_playbook();
+        let mut params = pb.packages["net"].probes["http_ok"].params.clone();
+        params[0].description = "First\r\nsecond\nthird".into();
+        let lines = example_param_lines(&params, "    ");
+        assert!(lines[0].ends_with("// First second third"), "{lines:?}");
+    }
+
     /// A playbook with a package probe, a playbook-local probe, and a play
     /// that waits on both.
     fn wait_playbook() -> (tempfile::TempDir, Playbook) {

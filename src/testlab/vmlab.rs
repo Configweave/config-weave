@@ -862,21 +862,7 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_provisioned_instance_waits_for_a_steady_agent() {
-        let tmp = tempfile::tempdir().unwrap();
-        let (cmd, log) = obliging_vmlab(tmp.path());
-        let b = backend(&cmd, Duration::from_secs(60), Duration::from_secs(60));
-        // A just-written stub can be busy while another test thread forks
-        // (ETXTBSY); that says nothing about the code under test.
-        let mut attempts = 0;
-        let mut instance = loop {
-            match b.provision(&TestTarget::Container("debian:12".into()), None, false) {
-                Err(d) if d.message.contains("Text file busy") && attempts < 50 => {
-                    attempts += 1;
-                    std::thread::sleep(Duration::from_millis(20));
-                }
-                other => break other.expect("provision"),
-            }
-        };
+        let (_tmp, mut instance, log) = provision_stub();
         instance.teardown().unwrap();
 
         // Three short-timeout probes after the readiness exec, before the
@@ -887,6 +873,38 @@ mod tests {
             .filter(|l| l.ends_with("container exec box --timeout 30 -- true"))
             .count();
         assert_eq!(probes, 3, "{calls}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ready_exec_uses_the_ready_timeout() {
+        let (_tmp, instance, log) = provision_stub();
+        let guest = crate::testlab::guest::Guest::new(&instance);
+        let wd = guest.test_work("ready").unwrap();
+        crate::testlab::runner::await_ready(&wd, "true", Duration::from_secs(7), Duration::ZERO)
+            .unwrap();
+        let calls = std::fs::read_to_string(log).unwrap();
+        assert!(calls.contains("exec box --timeout 7 -- sh -c"), "{calls}");
+    }
+
+    #[cfg(unix)]
+    fn provision_stub() -> (tempfile::TempDir, VmlabInstance, PathBuf) {
+        let tmp = tempfile::tempdir().unwrap();
+        let (cmd, log) = obliging_vmlab(tmp.path());
+        let b = backend(&cmd, Duration::from_secs(60), Duration::from_secs(60));
+        // A just-written stub can be busy while another test thread forks
+        // (ETXTBSY); that says nothing about the code under test.
+        let mut attempts = 0;
+        let instance = loop {
+            match b.provision(&TestTarget::Container("debian:12".into()), None, false) {
+                Err(d) if d.message.contains("Text file busy") && attempts < 50 => {
+                    attempts += 1;
+                    std::thread::sleep(Duration::from_millis(20));
+                }
+                other => break other.expect("provision"),
+            }
+        };
+        (tmp, instance, log)
     }
 
     #[cfg(unix)]
