@@ -283,6 +283,30 @@ fn editing_the_script_does_not_run_it_again() {
 }
 
 #[test]
+fn execute_once_recreates_the_record_directory_after_the_script_removes_it() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let once = state.path().join("once");
+    let counter = root.path().join("runs");
+    once_playbook(
+        root.path(),
+        "bootstrap_v1",
+        &format!(
+            "echo x >> '{}' && rmdir '{}'",
+            counter.display(),
+            once.display()
+        ),
+    );
+
+    for _ in 0..2 {
+        let (code, stdout, stderr) = run_in(root.path(), state.path(), &["apply", ".", "p"]);
+        assert_eq!(code, 0, "{stdout}{stderr}");
+        assert!(once.join("bootstrap_v1").is_file());
+        assert_eq!(std::fs::read_to_string(&counter).unwrap(), "x\n");
+    }
+}
+
+#[test]
 #[cfg(target_os = "linux")]
 fn execute_once_does_not_run_when_the_record_directory_is_unwritable() {
     let root = tempfile::tempdir().unwrap();
