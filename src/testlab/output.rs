@@ -149,6 +149,14 @@ mod tests {
     }
 
     #[test]
+    fn output_tail_stops_after_the_causes() {
+        let stderr = "Error: failed\n\nCaused by:\n    0: read\n    1: timeout\nlog\n    more\n";
+        let expected = "Error: failed / Caused by: / 0: read / 1: timeout";
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+    }
+
+    #[test]
     fn stderr_tail_of_plain_output_is_unchanged() {
         let stderr = "step one\nstep two\nstep three\nstep four\n";
         assert_eq!(
