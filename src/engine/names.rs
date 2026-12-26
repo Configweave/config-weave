@@ -53,7 +53,7 @@ pub fn check(pb: &Playbook, store: &VarStore) -> Vec<Diag> {
             if let Some(root) = doc.block("playbook") {
                 c.gathers(&root);
                 for play in root.blocks().filter(|b| b.kind() == "play") {
-                    c.steps(&play, &[root.clone()]);
+                    c.steps(&play, std::slice::from_ref(&root));
                 }
             }
             c.finish();
