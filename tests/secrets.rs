@@ -1322,3 +1322,76 @@ fn a_secret_for_a_number_parameter_fails_validation() {
     assert_eq!(code, 2, "{stderr}");
     assert!(stderr.contains("expects int"), "{stderr}");
 }
+
+// ---------------------------------------------------------- file rights
+
+/// Run `action` on a playbook and an import that both hold a secret.
+#[cfg(unix)]
+fn rewrite_both(dir: &Path, action: &str) {
+    let env = [
+        ("CONFIG_WEAVE_PASSWORD", PW),
+        ("CONFIG_WEAVE_NEW_PASSWORD", PW2),
+    ];
+    let env = if action == "rekey" {
+        &env[..]
+    } else {
+        &env[..1]
+    };
+    let (code, stdout, stderr) = secrets_cmd(dir, action, env);
+    assert_eq!(code, 0, "{action}: {stdout}{stderr}");
+}
+
+/// A playbook with a `secret()` of its own that imports another one.
+/// Returns the directory and both files.
+#[cfg(unix)]
+fn two_secret_files() -> (tempfile::TempDir, [PathBuf; 2]) {
+    let (dir, import) = plain_import_fixture(Reach::Direct);
+    let playbook = dir.path().join("playbook.wcl");
+    let src = read(&playbook).replace("\"public\"", "secret(\"another-password\")");
+    std::fs::write(&playbook, src).unwrap();
+    (dir, [playbook, import])
+}
+
+#[cfg(unix)]
+#[test]
+fn secrets_commands_keep_the_mode_of_each_file() {
+    use std::os::unix::fs::PermissionsExt;
+    for mode in [0o600, 0o640] {
+        let (dir, files) = two_secret_files();
+        for file in &files {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(mode)).unwrap();
+        }
+        for action in ["encrypt", "rekey", "encrypt", "decrypt"] {
+            // The rekey left the values under the second password.
+            if action == "encrypt" && read(&files[0]).contains("CWENC1") {
+                let (code, _, stderr) =
+                    secrets_cmd(dir.path(), "decrypt", &[("CONFIG_WEAVE_PASSWORD", PW2)]);
+                assert_eq!(code, 0, "{stderr}");
+            }
+            let before = files.each_ref().map(|f| read(f));
+            rewrite_both(dir.path(), action);
+            for (file, before) in files.iter().zip(before) {
+                assert_ne!(read(file), before, "{action} did not rewrite the file");
+                let got = std::fs::metadata(file).unwrap().permissions().mode() & 0o7777;
+                assert_eq!(got, mode, "{action} {}: {got:o}", file.display());
+            }
+        }
+    }
+}
+
+/// A link planted at a name that can be guessed must not receive the
+/// plaintext.
+#[cfg(unix)]
+#[test]
+fn decrypt_does_not_write_through_a_planted_temp_file() {
+    let dir = plain_fixture();
+    encrypt(dir.path());
+    let victim = dir.path().join("victim");
+    std::fs::write(&victim, "untouched").unwrap();
+    std::os::unix::fs::symlink(&victim, dir.path().join("playbook.wcl.weave-tmp")).unwrap();
+    rewrite_both(dir.path(), "decrypt");
+    assert_eq!(read(&victim), "untouched");
+    let playbook = dir.path().join("playbook.wcl");
+    assert!(std::fs::symlink_metadata(&playbook).unwrap().is_file());
+    assert!(read(&playbook).contains(SECRET));
+}

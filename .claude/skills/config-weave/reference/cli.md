@@ -337,6 +337,8 @@ This is the whole subcommand set. `PLAYBOOK_DIR` defaults to `.` in all three.
 | `decrypt` | `secrets decrypt [PLAYBOOK_DIR]` | Rewrite every encrypted value back to `secret("plaintext")`. Plaintext calls untouched. The playbook then fails validation until encrypted again. |
 | `rekey` | `secrets rekey [--new-password-file <PATH>] [PLAYBOOK_DIR]` | Decrypt every value with the current password, re-encrypt under the new one with a fresh salt. Plaintext calls are encrypted in the same pass. New password from `--new-password-file` or `$CONFIG_WEAVE_NEW_PASSWORD`, exactly one; stdin is not offered for it. The old password is only required when at least one encrypted value exists. |
 
+All three keep the owner, group, mode and POSIX ACL of each file they rewrite (Windows: its ACL). When the owner or group cannot be kept, the command fails and changes no file.
+
 The current password comes from the global password options. Encrypted form: `CWENC1.<salt>.<nonce>.<ciphertext>` (URL-safe base64; 16-byte salt, 24-byte nonce, ciphertext with tag). Key derived with Argon2id, sealed with XChaCha20-Poly1305. One salt per playbook, imported files included. A wrong password and a tampered blob are both reported as a wrong password.
 
 ```console
