@@ -352,7 +352,7 @@ Commands:
 Options:
   --var <KEY=VALUE>        Override a playbook variable. Repeatable. A KEY that
                            the playbook does not declare gives a warning.
-  --var-file <path.wcl>    Merge a WCL file's top-level variables into scope.
+  --var-file <path.wcl>    Merge a WCL file containing only top-level name = value assignments.
   --jobs <N>               Worker pool size (default: min(cpu_count, 8))
   --continue-on-error      Continue dispatching steps after an Error
   --json                   JSON output mode (single object on stdout at completion)

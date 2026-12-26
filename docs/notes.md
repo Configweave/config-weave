@@ -392,8 +392,10 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   dependents (`not run` with a message); a *skipped* dependency does not —
   `requires` is ordering, not a success demand.
 - `--var-file` files are flat `name = value` collections parsed without a
-  document schema; expressions evaluate standalone (they cannot reference
-  other variables).
+  document schema. Expressions evaluate standalone (they cannot reference
+  other variables). Any other top-level item, including a `vars` block or
+  a `let` binding, rejects the whole file. Each error names the file, line
+  and unexpected item.
 - `--secret-var-file` (issue #13, for vmlab's `secret = true` variables)
   loads exactly like `--var-file`, at the same precedence (`Origin::VarFile`).
   Every string and number leaf of every value is registered with
@@ -402,9 +404,9 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   bridge (and so `--log-file`), step reports and events. Map keys are names
   and stay visible; values under `redact`'s 4-byte minimum are not
   masked. A name in both var files is an error rather than a precedence
-  rule, because either file could be the one meant. A load failure reports
-  only a count: a parse or eval diagnostic renders the source line, which
-  is the secret.
+  rule, because either file could be the one meant. For unexpected items,
+  errors show only the file, line and item kind. Other load failures report
+  only a count because a parse or evaluation diagnostic can quote the secret.
 - `--var KEY=VALUE` parses VALUE as a WCL expression when possible
   (`--var count=3` is an int), falling back to a plain string. A KEY that
   is neither in `vars` nor a `gather` label gives a warning, not an error:
@@ -657,6 +659,10 @@ The decision and the rejected alternatives are ADR 0002
   the start (`registry::read_typed`, `registry::value_names`,
   `service::restart`). Unknown option keys are an `Err`, including
   `stop_dependents` on `start_with`.
+- `http::get` and `http::post` default to a 60-second total `timeout`.
+  `http::download` has no total deadline unless `timeout` is set per attempt.
+  Its `idle_timeout` defaults to 60 seconds per DNS lookup, connection setup,
+  network write or network read. Both options take seconds.
 - `http::download` is atomic: it streams into `<dest>.part` beside `dest`,
   fsyncs, and renames onto `dest` only after the length, `size` and
   `sha256` checks pass (`rename` replaces on Linux and Windows). Any
@@ -664,7 +670,7 @@ The decision and the rejected alternatives are ADR 0002
   `.part` from an earlier call is deleted, never resumed. It sends
   `Accept-Encoding: identity`, because ureq's default gzip decoding strips
   `Content-Length` and makes byte ranges meaningless. Its download-only
-  opts (`retries`, `size`, `sha256`) are unknown keys to `get`/`post`.
+  opts (`idle_timeout`, `retries`, `size`, `sha256`) are unknown keys to `get`/`post`.
   Retried: ureq transport errors (Io, Timeout, HostNotFound,
   ConnectionFailed, Protocol, BodyStalled), 5xx, 429, a short body. Not
   retried: other statuses, an over-long body, a sha256 mismatch. Backoff

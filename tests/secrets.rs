@@ -670,6 +670,7 @@ fn a_printed_pem_key_is_masked_in_every_output() {
             assert!(output.contains("ordinary text"), "{flags:?}: {output}");
         }
         assert!(stdout.contains("bad key:"), "{flags:?}: {stdout}");
+        assert!(logged.contains("bad key:"), "{flags:?}: {logged}");
         if !flags.is_empty() {
             assert!(stderr.contains("step_finished"), "{stderr}");
             assert!(stderr.contains("bad key:"), "{stderr}");
@@ -880,6 +881,54 @@ fn a_secret_var_file_value_is_scrubbed_everywhere() {
             assert!(!seen(&stderr), "{flag} leaked into events:\n{stderr}");
         } else {
             assert!(seen(&logged), "--var-file is not secret:\n{logged}");
+        }
+    }
+}
+
+#[test]
+fn var_files_reject_non_fields_without_quoting_values() {
+    let dir = fixture("    db_password = \"placeholder\"");
+    let source = format!(
+        "db_password = \"{SECRET}\"\nvars {{ a = \"{SECRET}\" }}\n\nlet b = \"{SECRET}\"\n"
+    );
+    std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
+    for flag in ["--var-file", "--secret-var-file"] {
+        let (code, stdout, stderr) = run_in(dir.path(), &["check", ".", "p", flag, "vars.wcl"]);
+        assert_eq!(code, 2, "{flag}: {stdout}{stderr}");
+        let (block, binding) = if flag == "--var-file" {
+            ("block 'vars'", "let binding 'b'")
+        } else {
+            ("block", "let binding")
+        };
+        for (line, item) in [(2, block), (4, binding)] {
+            let expected = format!("vars.wcl:{line}: unexpected {item}, expected name = value");
+            assert!(stderr.contains(&expected), "{stderr}");
+        }
+        assert!(stderr.contains("name = value"), "{stderr}");
+        assert!(!stdout.contains(SECRET) && !stderr.contains(SECRET));
+    }
+}
+
+#[test]
+fn secret_var_file_does_not_echo_parts_of_an_unquoted_value() {
+    let dir = fixture("    db_password = \"placeholder\"");
+    for (value, location) in [
+        ("orchid meadow willow", "1: unexpected block"),
+        ("orchid\nmeadow", "2: unexpected block"),
+        ("orchid meadow:willow", "1: unexpected block"),
+        ("orchid\nmeadow: \n  | 42 |", "2: unexpected table"),
+    ] {
+        let source = format!("db_password = {value}\n");
+        std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
+        let (code, stdout, stderr) = run_in(
+            dir.path(),
+            &["check", ".", "p", "--secret-var-file", "vars.wcl"],
+        );
+        assert_eq!(code, 2, "{stdout}{stderr}");
+        let expected = format!("vars.wcl:{location}, expected name = value");
+        assert!(stderr.contains(&expected), "expected {expected}: {stderr}");
+        for word in ["orchid", "meadow", "willow"] {
+            assert!(!stdout.contains(word) && !stderr.contains(word));
         }
     }
 }
