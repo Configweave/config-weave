@@ -68,13 +68,32 @@ fn miette_summary(s: &str) -> Option<String> {
 /// Keep a complete error chain or the last three lines of ordinary output.
 pub fn output_tail(s: &str, fallback: &str) -> String {
     if s.contains("Caused by:") {
-        let lines: Vec<_> = s.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        // Require a headline, the marker and at least one cause.
-        if let Some(start) = lines
-            .windows(3)
-            .rposition(|w| w[0].starts_with("Error:") && w[1] == "Caused by:")
-        {
-            return lines[start..].join(" / ");
+        let lines: Vec<_> = s.lines().collect();
+        for (i, line) in lines.iter().enumerate().rev() {
+            if line.trim() != "Caused by:" {
+                continue;
+            }
+            let Some(headline) = lines[..i].iter().rev().find(|l| !l.trim().is_empty()) else {
+                continue;
+            };
+            let headline = headline.trim();
+            if !headline.starts_with("Error:") {
+                continue;
+            }
+            // The CLI indents even blank continuation lines within a cause.
+            let mut parts = vec![headline, "Caused by:"];
+            for cause in &lines[i + 1..] {
+                if !cause.starts_with(char::is_whitespace) {
+                    break;
+                }
+                let cause = cause.trim();
+                if !cause.is_empty() {
+                    parts.push(cause);
+                }
+            }
+            if parts.len() > 2 {
+                return parts.join(" / ");
+            }
         }
     }
     let tail = tail_lines(s, 3);
@@ -144,6 +163,26 @@ mod tests {
         let stderr =
             "starting\nError: gather failed\n\nCaused by:\n    0: read failed\n    1: timeout\n";
         let expected = "Error: gather failed / Caused by: / 0: read failed / 1: timeout";
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+    }
+
+    #[test]
+    fn output_tail_keeps_causes_after_an_indented_blank_line() {
+        let stderr = concat!(
+            "Error: copy failed\n\nCaused by:\n",
+            "    0: ssh failed: refused\n       \n    1: deadline has elapsed\n",
+        );
+        let expected =
+            "Error: copy failed / Caused by: / 0: ssh failed: refused / 1: deadline has elapsed";
+        assert_eq!(output_tail(stderr, "(none)"), expected);
+        assert_eq!(summarize_stderr(stderr, Some(1)), expected);
+    }
+
+    #[test]
+    fn output_tail_stops_after_the_causes() {
+        let stderr = "Error: failed\n\nCaused by:\n    0: read\n    1: timeout\nlog\n    more\n";
+        let expected = "Error: failed / Caused by: / 0: read / 1: timeout";
         assert_eq!(output_tail(stderr, "(none)"), expected);
         assert_eq!(summarize_stderr(stderr, Some(1)), expected);
     }

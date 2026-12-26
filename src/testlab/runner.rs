@@ -414,7 +414,7 @@ fn prepare_test(test: &TestDecl, ctx: &TestCtx, wd: &Workdir, pause: Duration) -
 
 /// Run a test's `ready` command, `pause` apart, until it exits 0. Still
 /// failing once `timeout` has passed is an error saying the instance never
-/// became ready, with the last attempt's exit code and output. A transport
+/// became ready, with the last completed attempt's exit code and output. A transport
 /// failure counts as one more failed attempt: the guest may be what is not
 /// ready yet.
 pub(super) fn await_ready(
@@ -426,27 +426,31 @@ pub(super) fn await_ready(
     let staged = wd.script("ready", script)?;
     let start = Instant::now();
     let mut last = String::from("no attempt completed");
+    let mut failure = None;
     let result = loop {
         let remaining = timeout.saturating_sub(start.elapsed());
         if remaining.is_zero() {
+            if let Some(reason) = failure {
+                last = format!("{reason}, {last}");
+            }
             break Err(Diag::bare(format!(
                 "the instance did not become ready: `ready` still failing after {}s ({last})",
                 timeout.as_secs_f64()
             )));
         }
-        last = match staged.run_for(remaining) {
+        match staged.run_for(remaining) {
             Ok(out) if out.exit_code == 0 && start.elapsed() < timeout => break Ok(()),
-            Ok(out) if out.exit_code == 0 => "last attempt finished too late".into(),
             Ok(out) => {
+                failure = (out.exit_code == 0).then(|| "last attempt finished too late".into());
                 let output = if out.stderr.trim().is_empty() {
                     &out.stdout
                 } else {
                     &out.stderr
                 };
-                format!("last exit {}: {}", out.exit_code, tail(output))
+                last = format!("last exit {}: {}", out.exit_code, tail(output));
             }
-            Err(d) => format!("last attempt failed: {}", d.message),
-        };
+            Err(d) => failure = Some(format!("last attempt failed: {}", d.message)),
+        }
         std::thread::sleep(pause.min(timeout.saturating_sub(start.elapsed())));
     };
     let _ = staged.remove();
