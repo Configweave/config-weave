@@ -491,6 +491,14 @@ mod tests {
     }
 
     fn serve(handler: impl Fn(usize, &str) -> Vec<u8> + Send + 'static) -> Server {
+        serve_stream(move |n, head, stream| {
+            let _ = stream.write_all(&handler(n, head));
+        })
+    }
+
+    fn serve_stream(
+        handler: impl Fn(usize, &str, &mut std::net::TcpStream) + Send + 'static,
+    ) -> Server {
         let listener = TcpListener::bind("127.0.0.1:0").unwrap();
         let addr = listener.local_addr().unwrap();
         let requests = Arc::new(Mutex::new(Vec::new()));
@@ -516,7 +524,7 @@ mod tests {
                     l.push(head.clone());
                     l.len() - 1
                 };
-                let _ = stream.write_all(&handler(n, &head));
+                handler(n, &head, &mut stream);
                 let _ = stream.flush();
                 let _ = stream.shutdown(Shutdown::Both);
             }
@@ -582,6 +590,75 @@ mod tests {
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect()
+    }
+
+    #[test]
+    fn get_and_post_default_to_a_global_deadline() {
+        for value in [DynValue::Null, DynValue::Map(HashMap::new())] {
+            let client = agent(&parse_opts(&value, false).unwrap(), false);
+            assert_eq!(
+                client.config().timeouts().global,
+                Some(Duration::from_secs(60))
+            );
+        }
+        let value = DynValue::Map(HashMap::from([("timeout".into(), DynValue::Int(5))]));
+        let client = agent(&parse_opts(&value, false).unwrap(), false);
+        assert_eq!(
+            client.config().timeouts().global,
+            Some(Duration::from_secs(5))
+        );
+    }
+
+    #[test]
+    fn download_defaults_to_a_read_limit_without_a_total_deadline() {
+        let client = agent(&parse_opts(&DynValue::Null, true).unwrap(), true);
+        assert_eq!(client.config().timeouts().global, None);
+        assert_eq!(
+            client.config().timeout_per_read(),
+            Some(Duration::from_secs(60))
+        );
+    }
+
+    fn short_idle_limit() -> Opts {
+        let value = DynValue::Map(HashMap::from([("idle_timeout".into(), DynValue::Float(0.5))]));
+        assert!(parse_opts(&value, false).is_err());
+        parse_opts(&value, true).unwrap()
+    }
+
+    #[test]
+    fn download_times_out_before_headers_or_mid_body() {
+        for send_headers in [false, true] {
+            let server = serve_stream(move |_, _, stream| {
+                if send_headers {
+                    let _ = stream.write_all(&raw("200 OK", &[], 2, b"a"));
+                }
+                std::thread::sleep(Duration::from_secs(2));
+            });
+            let dir = tempfile::tempdir().unwrap();
+            let dest = dir.path().join("out.bin");
+            let err = fetch(&server, &dest, &short_idle_limit()).unwrap_err();
+            assert!(err.contains("timeout") || err.contains("timed out"), "{err}");
+            if send_headers {
+                assert!(err.contains("body ended at 1 of 2 bytes"), "{err}");
+            }
+            assert!(!dest.exists());
+            assert!(!part_of(&dest).exists());
+        }
+    }
+
+    #[test]
+    fn download_can_outlast_the_idle_limit_with_progress() {
+        let server = serve_stream(|_, _, stream| {
+            let _ = stream.write_all(&raw("200 OK", &[], 8, b"a"));
+            for byte in b"bcdefgh" {
+                std::thread::sleep(Duration::from_millis(100));
+                let _ = stream.write_all(&[*byte]);
+            }
+        });
+        let dir = tempfile::tempdir().unwrap();
+        let dest = dir.path().join("out.bin");
+        assert_eq!(fetch(&server, &dest, &short_idle_limit()).unwrap(), 8);
+        assert_eq!(std::fs::read(&dest).unwrap(), b"abcdefgh");
     }
 
     #[test]
