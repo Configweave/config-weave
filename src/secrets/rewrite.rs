@@ -238,4 +238,174 @@ mod tests {
             assert!(!tmp_path(bad).exists());
         }
     }
+
+    #[cfg(unix)]
+    fn mode(path: &Path) -> u32 {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
+    }
+
+    #[cfg(unix)]
+    fn write_with_mode(path: &Path, mode: u32) {
+        use std::os::unix::fs::PermissionsExt;
+        std::fs::write(path, "old").unwrap();
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    /// Looks at the directory while many private files are staged.
+    #[cfg(unix)]
+    #[test]
+    fn a_temp_file_is_never_open_to_others() {
+        use std::os::unix::fs::PermissionsExt;
+        use std::sync::atomic::{AtomicBool, Ordering};
+        let dir = tempfile::tempdir().unwrap();
+        let paths: Vec<PathBuf> = (0..400)
+            .map(|i| dir.path().join(format!("{i}.wcl")))
+            .collect();
+        for (i, path) in paths.iter().enumerate() {
+            write_with_mode(path, if i % 2 == 0 { 0o600 } else { 0o640 });
+        }
+        let files: Vec<Rewrite> = paths
+            .iter()
+            .map(|path| Rewrite {
+                path,
+                old: "old",
+                new: "new".to_string(),
+            })
+            .collect();
+        let done = AtomicBool::new(false);
+        let open = std::thread::scope(|s| {
+            let watcher = s.spawn(|| {
+                let mut open = Vec::new();
+                while !done.load(Ordering::Relaxed) {
+                    for entry in std::fs::read_dir(dir.path()).unwrap().flatten() {
+                        // A file that is gone by now was renamed.
+                        if let Ok(meta) = entry.metadata()
+                            && meta.permissions().mode() & 0o007 != 0
+                        {
+                            open.push(entry.file_name());
+                        }
+                    }
+                }
+                open
+            });
+            let result = write_all(&files);
+            done.store(true, Ordering::Relaxed);
+            result.unwrap();
+            watcher.join().unwrap()
+        });
+        assert!(open.is_empty(), "readable for others: {open:?}");
+    }
+
+    /// The read-only file cannot be opened for writing, so putting its old
+    /// text back needs a rename too.
+    #[cfg(unix)]
+    #[test]
+    fn a_file_that_is_put_back_keeps_its_mode() {
+        let dir = tempfile::tempdir().unwrap();
+        let is_dir = dir.path().join("dir.wcl");
+        std::fs::create_dir_all(is_dir.join("full")).unwrap();
+        for want in [0o600, 0o400] {
+            let good = dir.path().join(format!("{want:o}.wcl"));
+            write_with_mode(&good, want);
+            let files = [&good, &is_dir].map(|path| Rewrite {
+                path,
+                old: "old",
+                new: "new".to_string(),
+            });
+            let err = write_all(&files).unwrap_err();
+            assert!(!err.message.contains("put back"), "{}", err.message);
+            assert_eq!(std::fs::read_to_string(&good).unwrap(), "old");
+            assert_eq!(mode(&good), want);
+        }
+    }
+
+    /// Give a file to another group of this user, when there is one.
+    #[cfg(unix)]
+    #[test]
+    fn write_all_keeps_the_group() {
+        use std::os::unix::fs::MetadataExt;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("playbook.wcl");
+        write_with_mode(&path, 0o640);
+        let own = std::fs::metadata(&path).unwrap().gid();
+        let mut groups = [0; 64];
+        // SAFETY: `groups` holds as many entries as the call is told.
+        let n = unsafe { libc::getgroups(groups.len() as libc::c_int, groups.as_mut_ptr()) };
+        let other = groups[..n.max(0) as usize].iter().find(|g| {
+            **g != own && std::os::unix::fs::chown(&path, None, Some(**g)).is_ok()
+        });
+        let Some(&other) = other else {
+            eprintln!("skipped: this user has only one group");
+            return;
+        };
+        write_all(&[Rewrite {
+            path: &path,
+            old: "old",
+            new: "new".to_string(),
+        }])
+        .unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().gid(), other);
+        assert_eq!(mode(&path), 0o640);
+    }
+
+    /// The group bits of the mode of a file with an ACL are the mask of the
+    /// ACL. As a plain mode they would let the group in.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_all_keeps_a_posix_acl() {
+        use std::os::fd::AsRawFd;
+        const NAME: &std::ffi::CStr = c"system.posix_acl_access";
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("playbook.wcl");
+        write_with_mode(&path, 0o600);
+        // user::rw-, user:12345:r--, group::---, mask::r--, other::---
+        let mut acl = 2u32.to_le_bytes().to_vec();
+        for (tag, perm, id) in [
+            (0x01u16, 6u16, u32::MAX),
+            (0x02, 4, 12345),
+            (0x04, 0, u32::MAX),
+            (0x10, 4, u32::MAX),
+            (0x20, 0, u32::MAX),
+        ] {
+            acl.extend(tag.to_le_bytes());
+            acl.extend(perm.to_le_bytes());
+            acl.extend(id.to_le_bytes());
+        }
+        let file = std::fs::File::open(&path).unwrap();
+        // SAFETY: the name is NUL-terminated and the length is that of `acl`.
+        let rc = unsafe {
+            libc::fsetxattr(
+                file.as_raw_fd(),
+                NAME.as_ptr(),
+                acl.as_ptr().cast(),
+                acl.len(),
+                0,
+            )
+        };
+        if rc != 0 {
+            eprintln!("skipped: {}", std::io::Error::last_os_error());
+            return;
+        }
+        write_all(&[Rewrite {
+            path: &path,
+            old: "old",
+            new: "new".to_string(),
+        }])
+        .unwrap();
+        let file = std::fs::File::open(&path).unwrap();
+        let mut got = vec![0u8; 256];
+        // SAFETY: as above, with the length of `got`.
+        let n = unsafe {
+            libc::fgetxattr(
+                file.as_raw_fd(),
+                NAME.as_ptr(),
+                got.as_mut_ptr().cast(),
+                got.len(),
+            )
+        };
+        assert!(n >= 0, "the ACL is gone");
+        assert_eq!(got[..n as usize], acl);
+        assert_eq!(mode(&path), 0o640);
+    }
 }
