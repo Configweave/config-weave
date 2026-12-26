@@ -420,9 +420,8 @@ pub fn synthesize_gather(pb: &Playbook, package: &str) -> Result<SynthesizedTest
     Ok(SynthesizedTest { dir })
 }
 
-/// Render a wscript map value as a WCL `properties { … }` block. Resource
-/// params are scalars (string/int/float/bool); anything else is rendered
-/// as a string for a best-effort pass. A top-level string for a key named
+/// Render a wscript map value as a WCL `properties { … }` block.
+/// A top-level string for a key named
 /// in `symbols` (the resource's symbol-typed params) renders as `:name`.
 fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<String, Diag> {
     use wscript_std::DynValue;
@@ -451,7 +450,7 @@ fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<Strin
                 }
                 format!(":{sym}")
             }
-            _ => render_value(v),
+            _ => render_value(v)?,
         };
         out.push_str(&format!("        {k} = {rendered}\n"));
     }
@@ -459,19 +458,45 @@ fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<Strin
     Ok(out)
 }
 
-fn render_value(v: &wscript_std::DynValue) -> String {
+fn render_value(v: &wscript_std::DynValue) -> Result<String, Diag> {
     use wscript_std::DynValue;
-    match v {
+    Ok(match v {
         DynValue::String(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
         DynValue::Int(i) => i.to_string(),
         DynValue::Float(f) => f.to_string(),
         DynValue::Bool(b) => b.to_string(),
         DynValue::List(items) => {
-            let parts: Vec<String> = items.iter().map(render_value).collect();
+            let parts = items
+                .iter()
+                .map(render_value)
+                .collect::<Result<Vec<_>, _>>()?;
             format!("[{}]", parts.join(", "))
         }
-        other => format!("\"{other:?}\""),
-    }
+        DynValue::Null => "none".into(),
+        DynValue::Map(entries) => {
+            if entries.is_empty() {
+                return Err(Diag::bare(
+                    "cannot render an empty map in a scenario property: WCL has no empty record literal",
+                ));
+            }
+            let mut fields = Vec::new();
+            for (key, value) in entries {
+                if wcl_lang::is_keyword(key) {
+                    return Err(Diag::bare(format!(
+                        "scenario map key {key:?} is a reserved WCL keyword"
+                    )));
+                }
+                if !crate::engine::vars::is_identifier(key) {
+                    return Err(Diag::bare(format!(
+                        "scenario map key {key:?} must be a WCL identifier"
+                    )));
+                }
+                fields.push(format!("{key}: {}", render_value(value)?));
+            }
+            fields.sort();
+            format!("{{{}}}", fields.join(", "))
+        }
+    })
 }
 
 /// WCL string literal from arbitrary text. Quotes/backslashes are
@@ -517,6 +542,40 @@ fn copy_dir(from: &Path, to: &Path) -> Result<(), Diag> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scenario_maps_and_nulls_are_wcl_literals() {
+        use wscript_std::DynValue;
+
+        let map = DynValue::Map(
+            [("items".into(), DynValue::List(vec![DynValue::Null]))]
+                .into_iter()
+                .collect(),
+        );
+        let src = render_value(&map).unwrap();
+        let expr = wcl_lang::parse_expr(&src, "test.wcl").unwrap();
+        let doc = wcl_lang::Document::open("", "test.wcl").unwrap();
+        let value = doc.eval_expr(&expr).unwrap();
+        assert_eq!(crate::convert::wcl_to_dyn(&value).unwrap(), map);
+        assert_eq!(render_value(&DynValue::Null).unwrap(), "none");
+        let bad = DynValue::Map([("a-b".into(), DynValue::Null)].into());
+        assert!(render_value(&bad).unwrap_err().message.contains("a-b"));
+
+        let empty = DynValue::Map(Default::default());
+        let nested = DynValue::List(vec![empty.clone()]);
+        let mut invalid = vec![("empty map", empty), ("empty map", nested)];
+        for key in ["true", "false", "none", "if", "else", "match"] {
+            invalid.push((key, DynValue::Map([(key.into(), DynValue::Int(1))].into())));
+        }
+        let mut accepted = Vec::new();
+        for (problem, value) in invalid {
+            match render_value(&value) {
+                Err(d) => assert!(d.message.contains(problem), "{}", d.message),
+                Ok(src) => accepted.push(src),
+            }
+        }
+        assert!(accepted.is_empty(), "unsupported WCL values: {accepted:?}");
+    }
 
     /// The synthesized directory must itself pass the full validation
     /// pipeline — the invariant that makes in-container exit-2 runs a
@@ -635,9 +694,10 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
         use wscript_std::DynValue;
 
         // Scalars render to WCL literals; strings are quote-escaped.
-        assert_eq!(render_value(&DynValue::Int(42)), "42");
-        assert_eq!(render_value(&DynValue::Bool(true)), "true");
-        assert_eq!(render_value(&DynValue::String("a\"b".into())), "\"a\\\"b\"");
+        assert_eq!(render_value(&DynValue::Int(42)).unwrap(), "42");
+        assert_eq!(render_value(&DynValue::Bool(true)).unwrap(), "true");
+        let quoted = DynValue::String("a\"b".into());
+        assert_eq!(render_value(&quoted).unwrap(), "\"a\\\"b\"");
 
         // A single-key map renders a deterministic properties block.
         let mut m = HashMap::new();

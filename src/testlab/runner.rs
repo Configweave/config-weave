@@ -417,12 +417,26 @@ fn prepare_test(test: &TestDecl, ctx: &TestCtx, wd: &Workdir, pause: Duration) -
 /// became ready, with the last attempt's exit code and output. A transport
 /// failure counts as one more failed attempt: the guest may be what is not
 /// ready yet.
-fn await_ready(wd: &Workdir, script: &str, timeout: Duration, pause: Duration) -> Result<(), Diag> {
+pub(super) fn await_ready(
+    wd: &Workdir,
+    script: &str,
+    timeout: Duration,
+    pause: Duration,
+) -> Result<(), Diag> {
     let staged = wd.script("ready", script)?;
     let start = Instant::now();
+    let mut last = String::from("no attempt completed");
     let result = loop {
-        let last = match staged.run() {
-            Ok(out) if out.exit_code == 0 => break Ok(()),
+        let remaining = timeout.saturating_sub(start.elapsed());
+        if remaining.is_zero() {
+            break Err(Diag::bare(format!(
+                "the instance did not become ready: `ready` still failing after {}s ({last})",
+                timeout.as_secs_f64()
+            )));
+        }
+        last = match staged.run_for(remaining) {
+            Ok(out) if out.exit_code == 0 && start.elapsed() < timeout => break Ok(()),
+            Ok(out) if out.exit_code == 0 => "last attempt finished too late".into(),
             Ok(out) => {
                 let output = if out.stderr.trim().is_empty() {
                     &out.stdout
@@ -433,13 +447,7 @@ fn await_ready(wd: &Workdir, script: &str, timeout: Duration, pause: Duration) -
             }
             Err(d) => format!("last attempt failed: {}", d.message),
         };
-        if start.elapsed() >= timeout {
-            break Err(Diag::bare(format!(
-                "the instance did not become ready: `ready` still failing after {}s ({last})",
-                timeout.as_secs_f64()
-            )));
-        }
-        std::thread::sleep(pause);
+        std::thread::sleep(pause.min(timeout.saturating_sub(start.elapsed())));
     };
     let _ = staged.remove();
     result

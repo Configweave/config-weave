@@ -148,6 +148,7 @@ const PIPE_GRACE: Duration = Duration::from_secs(5);
 pub trait Transport {
     fn os(&self) -> GuestOs;
     fn exec(&self, argv: &[&str]) -> Result<ExecOutput, Diag>;
+    fn exec_for(&self, argv: &[&str], budget: Duration) -> Result<ExecOutput, Diag>;
     fn copy_in(&self, src: &Path, dest: &str) -> Result<(), Diag>;
 }
 
