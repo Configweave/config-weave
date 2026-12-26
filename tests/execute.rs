@@ -283,6 +283,26 @@ fn editing_the_script_does_not_run_it_again() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
+fn execute_once_does_not_run_when_the_record_directory_is_unwritable() {
+    let root = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let marker = root.path().join("ran");
+    once_playbook(
+        root.path(),
+        "bootstrap_v1",
+        &format!("touch '{}'", marker.display()),
+    );
+    // mkdir succeeds, but even root cannot create a regular file in procfs.
+    std::os::unix::fs::symlink("/proc", state.path().join("once")).unwrap();
+    for _ in 0..2 {
+        let (code, stdout, stderr) = run_in(root.path(), state.path(), &["apply", ".", "p"]);
+        assert_eq!(code, 1, "{stdout}{stderr}");
+        assert!(!marker.exists(), "script ran without a writable record");
+    }
+}
+
+#[test]
 fn a_failing_script_leaves_no_record() {
     let d = tempfile::tempdir().unwrap();
     let state = tempfile::tempdir().unwrap();
