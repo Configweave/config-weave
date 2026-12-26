@@ -127,7 +127,13 @@ fn all_calls(files: &[SourceFile]) -> impl Iterator<Item = (usize, &SecretCall)>
 
 impl SourceFile {
     fn diag(&self, call: &SecretCall, message: impl Into<String>, label: &str) -> Diag {
-        Diag::spanned(message, label, &self.path, &self.source, wcl_span(call.span))
+        Diag::spanned(
+            message,
+            label,
+            &self.path,
+            &self.source,
+            wcl_span(call.span),
+        )
     }
 }
 

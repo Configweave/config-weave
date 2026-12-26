@@ -2758,15 +2758,15 @@ fn check_required_fields(doc: &Document, file: &Path, source: &str, diags: &mut 
 /// run time, like a reference to a variable.
 fn static_value(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
     match field_value_dyn(f) {
-        Err(FieldValueError::Locked(_))
-            if crate::secrets::scan::is_bare_call(&f.to_source()) =>
+        Err(FieldValueError::Unresolved(e))
+            if crate::secrets::env::is_locked(&e)
+                && crate::secrets::scan::is_bare_call(&f.to_source()) =>
         {
             Ok(FieldValue {
                 value: DynValue::String(String::new()),
                 symbol_literal: false,
             })
         }
-        Err(FieldValueError::Locked(e)) => Err(FieldValueError::Unresolved(e)),
         other => other,
     }
 }
@@ -2774,12 +2774,7 @@ fn static_value(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
 /// Labels name things: plays, steps, variables. They are read before the
 /// password is known, and [`label_string`] drops a label that fails to
 /// evaluate, which would silently drop the step it names.
-fn check_labels_hold_no_secret(
-    doc: &Document,
-    file: &Path,
-    source: &str,
-    diags: &mut Vec<Diag>,
-) {
+fn check_labels_hold_no_secret(doc: &Document, file: &Path, source: &str, diags: &mut Vec<Diag>) {
     fn walk(block: &Block<'_>, file: &Path, source: &str, diags: &mut Vec<Diag>) {
         if let Err(e) = block.labels()
             && crate::secrets::env::is_locked(&e)

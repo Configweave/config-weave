@@ -437,7 +437,7 @@ fn plan_wait(pb: &Playbook, step: &Step, block: &Block<'_>) -> Plan {
                 fields.insert(key, fv.value);
             }
             Err(FieldValueError::Convert(e)) => return Plan::Fail(format!("'{key}': {e}")),
-            Err(FieldValueError::Unresolved(e) | FieldValueError::Locked(e) | FieldValueError::Eval(e)) => {
+            Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
                 return Plan::Fail(format!("'{key}': {e}"));
             }
         }
@@ -469,7 +469,7 @@ fn read_properties(block: &Block<'_>) -> Result<HashMap<String, DynValue>, Strin
             Err(FieldValueError::Convert(e)) => {
                 return Err(format!("property '{}': {e}", f.name()));
             }
-            Err(FieldValueError::Unresolved(e) | FieldValueError::Locked(e) | FieldValueError::Eval(e)) => {
+            Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
                 return Err(format!("property '{}': {e}", f.name()));
             }
         }

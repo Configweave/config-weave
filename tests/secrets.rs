@@ -869,7 +869,10 @@ fn apply_never_runs_with_an_unencrypted_secret_in_an_import() {
         let (code, _, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
         assert_eq!(code, 2, "{reach:?}: {stderr}");
         assert!(stderr.contains("has not been encrypted yet"), "{stderr}");
-        assert!(!dir.path().join("out.txt").exists(), "{reach:?}: a step ran");
+        assert!(
+            !dir.path().join("out.txt").exists(),
+            "{reach:?}: a step ran"
+        );
     }
 }
 

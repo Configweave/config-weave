@@ -111,6 +111,9 @@ pub fn validate(pb: &Playbook) -> Vec<Diag> {
 /// imports; one that cannot be scanned fails too, because it could hold one.
 fn validate_secrets(pb: &Playbook) -> Vec<Diag> {
     let sources = crate::secrets::sources::collect(&pb.root.join("playbook.wcl"), &pb.source);
-    let calls = sources.files.iter().flat_map(crate::secrets::validate_calls);
+    let calls = sources
+        .files
+        .iter()
+        .flat_map(crate::secrets::validate_calls);
     calls.chain(sources.diags.iter().cloned()).collect()
 }
