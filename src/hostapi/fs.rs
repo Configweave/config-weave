@@ -152,6 +152,18 @@ pub fn module() -> Module {
         out.sort();
         Ok(out)
     });
+    m.doc_next("Check directory write access by creating, writing and deleting a temporary file");
+    m.fn_("probe_write", |dir: &str| -> Result<(), String> {
+        use std::io::Write;
+        let failure = |e: std::io::Error| format!("cannot test writing in {dir}: {e}");
+        // The double dot keeps the probe distinct from every valid execute_once id.
+        let mut probe = tempfile::Builder::new()
+            .prefix(".probe..")
+            .tempfile_in(dir)
+            .map_err(failure)?;
+        probe.write_all(b"x").map_err(failure)?;
+        probe.close().map_err(failure)
+    });
     m.doc_next("Create a fresh temporary file and return its path");
     m.fn_("temp_file", || -> Result<String, String> {
         let f = tempfile::NamedTempFile::new().map_err(err)?;

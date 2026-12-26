@@ -238,6 +238,10 @@ PROSE
 The record is the only persistent state config-weave owns, a deliberate exception to the otherwise stateless design. It lives at `/var/lib/config-weave/once/<id>` on Linux and macOS, and under the registry key `HKLM\Software\config-weave\Once` on Windows. Setting `$CONFIG_WEAVE_STATE_DIR` overrides the root on either platform and selects the file form on Windows too, which is what makes the resource testable without touching the real machine.
 PROSE
 
+  p <<'PROSE'
+Before starting the script, `apply` creates the record directory if needed and tests a write with a temporary file. For registry records it opens or creates the key with write access. If this fails, the script does not run. If storage becomes unavailable during the script, saving the record can still fail and a later `apply` may run the script again.
+PROSE
+
   callout "The record is keyed by id alone" {
     kind = :warning
     body = "Editing the `run` script does not run it again; changing `id` does. The record also stores a sha256 of what actually ran, for forensics only. `apply` writes the record before reporting `RebootRequired`, so a reboot cannot cause a second run."
