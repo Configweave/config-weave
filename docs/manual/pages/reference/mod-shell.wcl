@@ -82,7 +82,9 @@ shell::bash(script: string, opts: Value) -> Result[CmdOutput, string]
 SRC
   }
 
-  p "Runs `script` with `bash -c`, and falls back to `sh` when bash is absent. This is the way to use pipes, globs and variable expansion."
+  p "Runs `script` with `bash`, and falls back to `sh` when bash is absent. This is the way to use pipes, globs and variable expansion. The script never appears on the command line, so other local users do not see a secret interpolated into it, and its size is not limited: it is written to a private temp file, deleted after the run, which a short `-c` bootstrap reads and runs. Exit codes, output, `$0` and standard input are those of `bash -c`, except that a last command killed by a signal gives the shell's 128 plus the signal number."
+
+  p "This covers the script only. A program that the script starts has its own command line, and so does every command given to `run` and `run_streaming`. Hand a secret to those through `env` or `stdin`."
 
   h2 "powershell"
 

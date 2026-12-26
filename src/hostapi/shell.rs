@@ -7,12 +7,14 @@
 //! when shell features are wanted.
 
 use std::io::{ErrorKind, Read, Write};
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
+use tempfile::TempDir;
 use wscript::{Module, Script};
 use wscript_std::DynValue;
 
@@ -343,10 +345,68 @@ fn split_command(cmd: &str) -> Result<(String, Vec<String>), String> {
     Ok((program.clone(), args.to_vec()))
 }
 
-fn bash_argv(script: &str) -> (String, Vec<String>) {
-    // `bash -c`, falling back to `sh` on minimal systems.
-    let shell = if which("bash") { "bash" } else { "sh" };
-    (shell.to_string(), vec!["-c".into(), script.to_string()])
+/// The arguments that make `shell` (`bash`, or `sh` on minimal systems) run
+/// the script in the file at `path` as `-c <script>` would. The script
+/// itself never goes on the command line: every local user can read that in
+/// `/proc/<pid>/cmdline`, and Linux limits one argument to 128 KiB.
+///
+/// bash evaluates the text of the file, which keeps `$0`, line numbers, the
+/// `bash: line N:` prefix of error messages, and a top-level `return` being
+/// an error. `$(<file)` needs no `cat`, so a script may run with any `PATH`.
+/// `sh` has no such form and sources the file: only the messages differ.
+/// Both read the whole file before they run any of it, and leave stdin to
+/// the script. A file that cannot be read is a failure, not an empty script.
+fn shell_args(shell: &str, path: &str) -> Vec<String> {
+    let run = |path: &str| {
+        let file = shell_words::quote(path);
+        if shell == "bash" {
+            format!("eval \"$(<{file})\"")
+        } else {
+            format!(". {file}")
+        }
+    };
+    let quoted = shell_words::quote(path);
+    let fail = format!("echo \"cannot read the script file \"{quoted} >&2; exit 126");
+    let bootstrap = match wsl_path(path) {
+        None => format!("[ -r {quoted} ] || {{ {fail}; }}; {}", run(path)),
+        // The bash of Windows is Git's, which takes `C:/x`, or the WSL
+        // launcher, which sees the same file below `/mnt/c`.
+        Some(wsl) => {
+            let native = path.replace('\\', "/");
+            format!(
+                "if [ -r {} ]; then {}; elif [ -r {} ]; then {}; else {fail}; fi",
+                shell_words::quote(&native),
+                run(&native),
+                shell_words::quote(&wsl),
+                run(&wsl),
+            )
+        }
+    };
+    vec!["-c".into(), bootstrap]
+}
+
+/// Where WSL mounts a Windows path with a drive letter. `None` for any other
+/// path, so for every Unix one.
+fn wsl_path(path: &str) -> Option<String> {
+    let (drive, rest) = path.split_once(":\\")?;
+    let letter = drive.chars().next().filter(char::is_ascii_alphabetic)?;
+    (drive.len() == 1).then(|| {
+        format!(
+            "/mnt/{}/{}",
+            letter.to_ascii_lowercase(),
+            rest.replace('\\', "/")
+        )
+    })
+}
+
+fn run_shell(shell: &str, script: &str, opts: &Opts) -> Result<CmdOutput, String> {
+    // Not possible in an argument either, and the shells would drop it.
+    if script.contains('\0') {
+        return Err(format!("cannot start '{shell}': the script has a NUL byte"));
+    }
+    let (_dir, path) = write_script("config-weave-sh-", "script", &[script])
+        .map_err(|e| format!("cannot write shell script: {e}"))?;
+    run_captured(shell, &shell_args(shell, &path.to_string_lossy()), opts)
 }
 
 fn powershell_exe() -> Result<&'static str, String> {
@@ -428,35 +488,39 @@ fn ps_quote(s: &str) -> String {
     out
 }
 
-/// Write `script` (plus the exit trailer) to `script.ps1` in a fresh temp
-/// directory. On Unix the directory is 0700 and the file 0600; on Windows
-/// the user temp directory is already ACL'd to its owner (and SYSTEM and
-/// Administrators). Dropping the returned dir deletes both, so every exit
-/// path of the caller, error or timeout included, cleans up.
-pub(crate) fn write_ps_script(
-    script: &str,
-) -> Result<(tempfile::TempDir, std::path::PathBuf), String> {
-    let err = |e: std::io::Error| format!("cannot write powershell script: {e}");
-    let dir = tempfile::Builder::new()
-        .prefix("config-weave-ps-")
-        .tempdir()
-        .map_err(err)?;
+/// Write `script` (plus the exit trailer) to a private `script.ps1`.
+pub(crate) fn write_ps_script(script: &str) -> Result<(TempDir, PathBuf), String> {
+    write_script(
+        "config-weave-ps-",
+        "script.ps1",
+        &[script, PS_EXIT_TRAILER],
+    )
+    .map_err(|e| format!("cannot write powershell script: {e}"))
+}
+
+/// Write `parts` to the file `name` in a fresh temp directory. On Unix the
+/// directory is 0700 and the file 0600; on Windows the user temp directory
+/// is already ACL'd to its owner (and SYSTEM and Administrators). Dropping
+/// the returned dir deletes both, so every exit path of the caller, error or
+/// timeout included, cleans up.
+fn write_script(prefix: &str, name: &str, parts: &[&str]) -> std::io::Result<(TempDir, PathBuf)> {
+    let dir = tempfile::Builder::new().prefix(prefix).tempdir()?;
     // tempfile leaves the directory at the umask default; tighten it before
     // anything is written into it.
     #[cfg(unix)]
     std::fs::set_permissions(
         dir.path(),
         std::os::unix::fs::PermissionsExt::from_mode(0o700),
-    )
-    .map_err(err)?;
-    let path = dir.path().join("script.ps1");
+    )?;
+    let path = dir.path().join(name);
     let mut file = std::fs::OpenOptions::new();
     file.write(true).create_new(true);
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
-    let mut file = file.open(&path).map_err(err)?;
-    file.write_all(script.as_bytes()).map_err(err)?;
-    file.write_all(PS_EXIT_TRAILER.as_bytes()).map_err(err)?;
+    let mut file = file.open(&path)?;
+    for part in parts {
+        file.write_all(part.as_bytes())?;
+    }
     Ok((dir, path))
 }
 
@@ -508,12 +572,15 @@ pub fn module() -> Module {
             run_streaming_impl(&program, &args, &parse_opts(&opts)?)
         },
     );
-    m.doc_next("Run a script with `bash -c` (falls back to sh)");
+    m.doc_next(
+        "Run a script with bash (falls back to sh), read from a private temp \
+         file so it never appears on the command line",
+    );
     m.fn_(
         "bash",
         |script: &str, opts: DynValue| -> Result<CmdOutput, String> {
-            let (program, args) = bash_argv(script);
-            run_captured(&program, &args, &parse_opts(&opts)?)
+            let shell = if which("bash") { "bash" } else { "sh" };
+            run_shell(shell, script, &parse_opts(&opts)?)
         },
     );
     m.doc_next(
@@ -746,6 +813,102 @@ mod tests {
             let out = run_streaming_impl("true", &[], &opts).unwrap();
             assert!(out.success);
         }
+    }
+
+    /// `sh` stands for the fallback, whatever it is on this machine.
+    #[cfg(unix)]
+    const SHELLS: [&str; 2] = ["bash", "sh"];
+
+    /// The shell's own command line, read from /proc while it runs.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_shell_script_is_not_on_the_command_line() {
+        let script = "pw='MARKER-hunter2'; tr '\\0' ' ' < /proc/$$/cmdline; echo \"$pw\" >&2";
+        for shell in SHELLS {
+            let out = run_shell(shell, script, &Opts::default()).unwrap();
+            assert_eq!(out.stderr, "MARKER-hunter2\n", "the script ran");
+            assert!(out.stdout.starts_with(shell), "{}", out.stdout);
+            assert!(!out.stdout.contains("MARKER"), "{}", out.stdout);
+        }
+    }
+
+    /// Linux refuses a single argument above 128 KiB.
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_script_can_be_larger_than_an_argument() {
+        let script = format!("x='{}'\necho ${{#x}}\nexit 3\n", "y".repeat(300_000));
+        for shell in SHELLS {
+            let out = run_shell(shell, &script, &Opts::default()).unwrap();
+            assert_eq!((out.stdout.as_str(), out.code), ("300000\n", 3), "{shell}");
+        }
+    }
+
+    /// Exit code, output and stdin are those of `-c <script>`.
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_script_file_behaves_like_dash_c() {
+        let opts = || Opts {
+            stdin: Some("one\ntwo\n".into()),
+            ..Opts::default()
+        };
+        for script in [
+            "",
+            "# only a comment",
+            "echo hi; exit 42",
+            "false\n\n",
+            "set -e; false; echo no",
+            "read a; echo \"first $a\"; cat",
+            "echo \"$0 $# $LINENO\"\necho \"$LINENO\"",
+            "trap 'echo bye' EXIT; exit 5",
+            "cat <<E\nit's \"é\" \\ $((1+1))\nE",
+            "kill -TERM $$",
+            "PATH=/nonexistent; echo still; nosuch; echo $?",
+        ] {
+            for shell in SHELLS {
+                let old = run_captured(shell, &["-c".into(), script.into()], &opts()).unwrap();
+                let new = run_shell(shell, script, &opts()).unwrap();
+                assert_eq!((&old.stdout, old.code), (&new.stdout, new.code), "{script}");
+                if shell == "bash" {
+                    assert_eq!(old.stderr, new.stderr, "{script}");
+                }
+            }
+        }
+        // A syntax error: same code, after the lines before it have run.
+        for shell in SHELLS {
+            let out = run_shell(shell, "echo a\nif then\n", &opts()).unwrap();
+            assert_eq!((out.stdout.as_str(), out.code), ("a\n", 2), "{shell}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_shell_script_file_is_private_and_removed() {
+        let (dir, path) = write_script("config-weave-sh-", "script", &["echo hi"]).unwrap();
+        use std::os::unix::fs::PermissionsExt;
+        let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode();
+        assert_eq!(mode(dir.path()) & 0o777, 0o700);
+        assert_eq!(mode(&path) & 0o777, 0o600);
+        let path = path.to_string_lossy().into_owned();
+        drop(dir);
+        assert!(!std::path::Path::new(&path).exists());
+        // A script file that is gone is a failure, not an empty script.
+        for shell in SHELLS {
+            let out = run_captured(shell, &shell_args(shell, &path), &Opts::default()).unwrap();
+            assert_eq!(out.code, 126, "{shell}: {}", out.stderr);
+            assert!(out.stderr.contains("cannot read"), "{}", out.stderr);
+        }
+    }
+
+    #[test]
+    fn shell_args_find_a_windows_path_from_git_bash_and_from_wsl() {
+        let args = shell_args("bash", r"C:\Users\O'Brien x\script");
+        assert!(args[1].contains("Users/O"), "{}", args[1]);
+        assert_eq!(
+            wsl_path(r"C:\Temp\a b\script").as_deref(),
+            Some("/mnt/c/Temp/a b/script")
+        );
+        assert_eq!(wsl_path("/tmp/x/script"), None);
+        assert_eq!(wsl_path(r"\\server\share\script"), None);
     }
 
     fn ps(script: &str) -> Vec<String> {

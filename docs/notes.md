@@ -516,6 +516,20 @@ The decision and the rejected alternatives are ADR 0002
   group either, so config-weave forwards SIGINT, SIGQUIT and SIGHUP to it
   before it dies from them. A process that calls `setsid` leaves the group
   and survives.
+- `shell::bash` keeps the script off the command line too (any local user
+  can read `/proc/<pid>/cmdline`, and Linux caps one argument at 128 KiB).
+  The script goes to a 0600 file in a fresh 0700 temp dir, so the host needs
+  a writable temp dir. bash runs `eval "$(<file)"`, the `sh` fallback runs
+  `. file`. Measured on bash 5.2 and dash against `-c <script>`: exit codes,
+  stdout, `$0`, line numbers and stdin match. Differences: bash names a
+  syntax error `bash: eval:` instead of `bash: -c:` and traces with `++`
+  under `set -x`, dash adds the file path to its messages, and a last command
+  killed by a signal gives 128+n where the code was -1, since the shell no
+  longer replaces itself with that command. `bash file` was rejected: it
+  changes `$0` and puts the temp path into every error message. On Windows
+  the bootstrap tries the path as Git's bash sees it, then as WSL does
+  (`/mnt/c/…`). A config-weave that is killed leaves the file behind,
+  readable by its own user only.
 - `shell::powershell` keeps the script off the command line (secrets would
   show in the process list, event 4688 and EDR). It writes the script plus
   a trailer `if ($?) { exit 0 } else { exit 1 }` to `script.ps1` in a fresh
