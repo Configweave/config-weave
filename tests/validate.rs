@@ -154,6 +154,83 @@ fn requires_cycle_fails_validation() {
     assert!(stderr.contains("cycle"), "{stderr}");
 }
 
+/// Validate a playbook whose only content is `plays`, against the sample's
+/// packages.
+fn validate_plays(plays: &str) -> (i32, String) {
+    let dir = tempfile::tempdir().unwrap();
+    copy_sample(dir.path());
+    std::fs::write(
+        dir.path().join("playbook.wcl"),
+        format!("playbook \"Names\" {{\n  description = \"d\"\n  version = \"1.0.0\"\n{plays}}}\n"),
+    )
+    .unwrap();
+    let (code, _, stderr) = run(&["validate", dir.path().to_str().unwrap()]);
+    (code, flat(&stderr))
+}
+
+/// A container holding one step, or whatever `body` is.
+fn container(name: &str, condition: bool, body: &str) -> String {
+    format!("container \"{name}\" {{\n description = \"d\"\n condition = {condition}\n{body}}}\n")
+}
+
+fn marker_step(name: &str) -> String {
+    format!(
+        "step \"{name}\" {{\n description = \"d\"\n resource = \"core.file_present\"\n \
+         properties {{ path = \"/tmp/config-weave-{name}\" }}\n}}\n"
+    )
+}
+
+fn play(name: &str, body: &str) -> String {
+    format!("play \"{name}\" {{\n description = \"d\"\n{body}}}\n")
+}
+
+/// Conditions are looked up by container path, so two containers with one
+/// path would share the condition of the last.
+#[test]
+fn duplicate_container_name_in_a_play_fails_validation() {
+    let (code, stderr) = validate_plays(&play(
+        "p",
+        &(container("c", false, &marker_step("one")) + &container("c", true, &marker_step("two"))),
+    ));
+    assert_eq!(code, 2, "{stderr}");
+    assert!(
+        stderr.contains("duplicate container name 'c' in play 'p'"),
+        "{stderr}"
+    );
+}
+
+#[test]
+fn duplicate_nested_container_name_fails_validation() {
+    let inner = container("c", false, &marker_step("one")) + &container("c", true, "");
+    let (code, stderr) = validate_plays(&play("p", &container("outer", true, &inner)));
+    assert_eq!(code, 2, "{stderr}");
+    assert!(
+        stderr.contains("duplicate container name 'c' in container 'outer'"),
+        "{stderr}"
+    );
+}
+
+/// Only siblings collide: the same name under another parent is another
+/// path.
+#[test]
+fn a_container_name_may_repeat_under_another_parent() {
+    let a = container("a", true, &container("c", false, &marker_step("one")));
+    let c = container("c", true, &container("c", true, &marker_step("two")));
+    let (code, stderr) = validate_plays(
+        &(play("p", &(a + &c)) + &play("q", &container("c", true, &marker_step("one")))),
+    );
+    assert_eq!(code, 0, "{stderr}");
+}
+
+/// A play is selected by name, so the second of two could never run.
+#[test]
+fn duplicate_play_name_fails_validation() {
+    let (code, stderr) =
+        validate_plays(&(play("p", &marker_step("one")) + &play("p", &marker_step("two"))));
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("duplicate play name 'p'"), "{stderr}");
+}
+
 #[test]
 fn unknown_resource_fails_validation() {
     let dir = tempfile::tempdir().unwrap();

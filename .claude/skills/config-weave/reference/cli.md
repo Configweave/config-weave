@@ -153,7 +153,7 @@ Exit: 0 when clean. 2 when any stage reported an error.
 The stages run in order and all findings are reported together.
 
 1. Parse `playbook.wcl` and every `pkgs/*/package.wcl`. A WCL parse error stops here.
-2. Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names are unique; every script file exists; every `secret()` call is encrypted.
+2. Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names and play names are unique, and so are the names of containers with the same parent; every script file exists; every `secret()` call is encrypted.
 3. Schema validation: each step's `properties` and each gatherer invocation's `params` are checked against the declared `param` schema. Unknown key, missing required key, or coarse type mismatch is an error.
 4. Build the step DAG for every play, expanding composites; reject cycles and unknown `requires` targets.
 5. Compile every wscript script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The type checker enforces entry-point signatures and catches misuse of a host module.

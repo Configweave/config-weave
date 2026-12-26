@@ -232,6 +232,7 @@ impl PlaybookLoader<'_> {
         let mut vars = Vec::new();
         let mut plays = Vec::new();
         let mut seen_gather_names = HashSet::new();
+        let mut seen_play_names = HashSet::new();
 
         // Probes before composites: a composite body may wait on one.
         for block in pb.blocks().filter(|b| b.kind() == "probe") {
@@ -315,8 +316,17 @@ impl PlaybookLoader<'_> {
                 // `&mut self`, so the map moves out for the duration.
                 "play" => {
                     let composites = std::mem::take(&mut self.composites);
-                    plays.push(self.load_play(&block, &composites));
+                    let play = self.load_play(&block, &composites);
                     self.composites = composites;
+                    // A run selects its play by name, so a second one could
+                    // never run.
+                    if !seen_play_names.insert(play.name.clone()) {
+                        self.ctx.err(
+                            format!("duplicate play name '{}'", play.name),
+                            wcl_span(block.span()),
+                        );
+                    }
+                    plays.push(play);
                 }
                 _ => {}
             }
@@ -449,6 +459,7 @@ impl PlaybookLoader<'_> {
         composites: &BTreeMap<String, CompositeDecl>,
         declared: &mut Vec<DeclaredStep>,
     ) {
+        let mut container_names = HashSet::new();
         for block in parent.blocks() {
             match block.kind() {
                 "step" => match self.load_step(&block, containers, composites) {
@@ -475,6 +486,18 @@ impl PlaybookLoader<'_> {
                 },
                 "container" => {
                     let name = label_string(&block).unwrap_or_default();
+                    // The planner finds a container's condition by path, so
+                    // two siblings with one name would share a condition.
+                    if !container_names.insert(name.clone()) {
+                        self.ctx.err(
+                            format!(
+                                "duplicate container name '{name}' in {} '{}'",
+                                parent.kind(),
+                                label_string(parent).unwrap_or_default()
+                            ),
+                            wcl_span(block.span()),
+                        );
+                    }
                     let description =
                         string_field(&block, "description", &mut self.ctx).unwrap_or_default();
                     let condition_src = self.condition_src(&block);
@@ -566,7 +589,7 @@ impl PlaybookLoader<'_> {
                     package: tmpl.package.clone(),
                     composite: tmpl.resource.clone(),
                     requires: tmpl.requires.clone(),
-                    concurrency: tmpl.concurrency.or(inv.concurrency),
+                    concurrency: max_opt(tmpl.concurrency, inv.concurrency),
                     span: tmpl.span,
                 };
                 let c = self.expand_composite(inner, &path, &child_frames, composites, chain);
