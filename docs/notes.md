@@ -234,7 +234,23 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   construction in `engine/run.rs` (step messages come straight from
   scripts), and the docs generator, which elides a blob to `secret(…)`.
   Values under 4 bytes are not registered — masking them would corrupt
-  unrelated output more than it protects.
+  unrelated output more than it protects. A script can print a value in
+  pieces, so `redact::forms` also registers the value without its
+  surrounding whitespace, each trimmed line of a multi-line value, and the
+  JSON, `{:?}` and single-quoted shell form of each. A line needs 8 bytes:
+  a multi-line secret is often a whole file, whose short lines (`{`,
+  `data:`) are ordinary text. A shorter line, such as the end of a PEM body,
+  is masked only as part of the whole value, which is why redirected
+  `print` scrubs its text before it splits it into lines. Other encodings
+  (base64, hex, URL) and parts of a line are not recognised.
+- **Unencrypted values in diagnostics.** The registry does not know a value
+  that nobody encrypted yet, and the error that reports it quotes its line.
+  `secrets::mask` replaces the string literals in every `secret()` call with
+  `***` in the source text before `Diag` renders it, and moves the labels to
+  match. It scans text rather than the AST, because a file that does not
+  parse is quoted too. Line numbers stay right; a column after a masked
+  value on the same line counts the mask, not the value. A `CWENC1` blob
+  stays visible.
 
 ## Composites (post-v1 extension)
 
@@ -374,7 +390,7 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   `secrets::redact` before anything runs, so it is scrubbed at the same
   choke points as a decrypted `secret()`: diagnostics, the script log/print
   bridge (and so `--log-file`), step reports and events. Map keys are names
-  and stay visible; values under `redact`'s 4-character minimum are not
+  and stay visible; values under `redact`'s 4-byte minimum are not
   masked. A name in both var files is an error rather than a precedence
   rule, because either file could be the one meant. A load failure reports
   only a count: a parse or eval diagnostic renders the source line, which

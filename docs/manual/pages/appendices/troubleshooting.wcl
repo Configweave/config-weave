@@ -125,7 +125,7 @@ PROSE
   h2 "this secret has not been encrypted yet"
 
   p <<'PROSE'
-**Symptom.** `validate`, `check`, `apply`, `test` or `docs` fails with `this secret has not been encrypted yet` and the hint `run config-weave secrets encrypt to encrypt it in place`.
+**Symptom.** `validate`, `check`, `apply`, `test` or `docs` fails with `this secret has not been encrypted yet` and the hint `run config-weave secrets encrypt to encrypt it in place`. The quoted source line shows `***` in place of the value.
 
 **Cause.** A `secret("…")` call in `playbook.wcl`, or in a file it imports, still holds its plaintext. Validation scans for calls that do not carry a `CWENC1` blob, without needing a password, so a playbook whose secrets were never encrypted cannot run.
 

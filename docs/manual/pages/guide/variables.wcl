@@ -105,7 +105,13 @@ PROSE
   h3 "Decrypted values are scrubbed from output"
 
   p <<'PROSE'
-Every plaintext a run decrypts is masked to `***` in diagnostics, in the NDJSON log, in step messages, and in a script's `log` and `print` output. A resource that echoes its own password parameter does not leak it. Values shorter than four bytes are not masked, because masking them would corrupt unrelated output more than it protects. Generated docs show `secret(...)` and never the blob.
+Every plaintext a run decrypts is masked to `***` in diagnostics, in the NDJSON log, in step messages, and in a script's `log` and `print` output. A resource that echoes its own password parameter does not leak it. Values shorter than four bytes are not masked, because masking them would corrupt unrelated output more than it protects.
+
+A value with several lines, such as a PEM key, is masked as a whole and line by line, so a script that prints it one line at a time does not leak it. A line shorter than eight bytes is not masked on its own, because it is too likely to match ordinary text. The value and its lines are also masked where they are quoted as JSON, as a debug string or as a single-quoted shell word.
+
+Other encodings are not masked. If a script prints a secret as base64, as hex, URL-encoded, or cut into parts of a line, the output shows it. Do not print those.
+
+An error about a playbook quotes the source line. A `secret()` value that is not encrypted yet is shown there as `***`. Generated docs show `secret(...)` and never the blob.
 PROSE
 
   h2 "Where to go next"
