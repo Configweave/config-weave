@@ -832,7 +832,10 @@ The decision and the rejected alternatives are ADR 0002
   - The target is opened for writing first, so the kernel's checks still
     apply, though a rename needs only access to the directory. A read-only
     file stays an `Err` for a non-root run, and `fs.protected_symlinks`
-    and `O_NOFOLLOW` hold.
+    and `O_NOFOLLOW` hold. The open has `O_CREAT` although the file exists:
+    `fs.protected_regular` and `fs.protected_fifos`, which refuse a file
+    that another user planted in a sticky directory such as `/tmp`, apply
+    only to an open with that flag.
   - An existing file keeps its owner, mode and (Linux) extended
     attributes, thus its ACL and SELinux label. File capabilities go, as a
     write in place drops them.

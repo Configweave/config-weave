@@ -68,7 +68,8 @@ SRC
   p <<'PROSE'
 On Unix `write` and `write_bytes` replace the file in one step: they write a
 temporary file in the same directory and rename it over the target. A crash or
-a full disk leaves the old contents, never a part of the new ones. An existing
+a full disk leaves the old contents, never a part of the new ones. A crash
+can also leave a `.weave-*` temporary file beside the target. An existing
 file keeps its owner, its mode and, on Linux, its extended attributes (ACLs,
 the SELinux label). `append` is not atomic.
 PROSE

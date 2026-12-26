@@ -365,15 +365,30 @@ fn refuse_symlink_write(path: &str) -> String {
     format!("cannot write {path}: it is a symlink and follow_symlinks is false")
 }
 
-/// Replace the contents of `path`, or create it. The target is opened for
-/// writing first, without truncating it, so the kernel's own checks decide
-/// what a script may write (permissions, `fs.protected_symlinks`,
-/// O_NOFOLLOW) although a rename would need none of them.
+/// Replace the contents of `path`, or create it. An existing target is
+/// opened for writing first, without truncating it, so the kernel's own
+/// checks decide what a script may write, although a rename would need none
+/// of them. `fs.protected_regular` and `fs.protected_fifos` refuse another
+/// user's file in a sticky directory only for an open with O_CREAT.
 #[cfg(unix)]
 fn write_file(path: &str, content: &[u8], opts: &WriteOpts) -> Result<(), String> {
     use std::os::unix::fs::OpenOptionsExt;
+    // Not a trial open: closing it would end the input of a FIFO's reader.
+    let found = if opts.follow {
+        std::fs::metadata(path)
+    } else {
+        std::fs::symlink_metadata(path)
+    };
+    if found.is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+        return create(Path::new(path), content, opts).map_err(err);
+    }
     let mut open = std::fs::OpenOptions::new();
-    open.write(true);
+    // The mode is for a target deleted since the check, which this creates:
+    // the umask can narrow it, but it is never wider than asked for.
+    open.write(true)
+        .create(true)
+        .truncate(false)
+        .mode(opts.mode.unwrap_or(0o666));
     if !opts.follow {
         open.custom_flags(libc::O_NOFOLLOW);
     }
@@ -381,9 +396,6 @@ fn write_file(path: &str, content: &[u8], opts: &WriteOpts) -> Result<(), String
         Ok(file) => overwrite(Path::new(path), file, content, opts.follow).map_err(err),
         Err(e) if e.raw_os_error() == Some(libc::ELOOP) && !opts.follow => {
             Err(refuse_symlink_write(path))
-        }
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-            create(Path::new(path), content, opts).map_err(err)
         }
         Err(e) => Err(err(e)),
     }
@@ -1130,6 +1142,60 @@ mod tests {
         assert_eq!(std::fs::read_to_string(comm).unwrap(), "weave-direct\n");
         write_with("/dev/null", b"x", &DynValue::Null).unwrap();
         assert!(!Path::new("/dev/null").is_file());
+    }
+
+    /// A user can plant a file or a FIFO of their own in a sticky directory
+    /// and wait for root to write a secret into it. The kernel refuses that
+    /// where the setting is on. The check needs root and is empty elsewhere.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_refuses_a_file_planted_in_a_sticky_directory() {
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+        let on = |setting: &str| {
+            std::fs::read_to_string(format!("/proc/sys/fs/{setting}"))
+                .is_ok_and(|v| v.trim() != "0")
+        };
+        // SAFETY: a plain id query with no arguments.
+        if unsafe { libc::geteuid() } != 0 {
+            eprintln!("skipped: not root");
+            return;
+        }
+        let dir = tempfile::TempDir::new().unwrap();
+        std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o1777)).unwrap();
+        let no_follow = DynValue::Map(HashMap::from([(
+            "follow_symlinks".to_string(),
+            DynValue::Bool(false),
+        )]));
+        let refused = |path: &Path| {
+            std::os::unix::fs::chown(path, Some(1234), Some(1234)).unwrap();
+            for opts in [&DynValue::Null, &no_follow, &mode_opts("0600")] {
+                let err = write_with(path.to_str().unwrap(), b"secret", opts).unwrap_err();
+                assert!(err.contains("Permission denied"), "{err}");
+            }
+        };
+        if on("protected_regular") {
+            let file = dir.path().join("file");
+            std::fs::write(&file, "planted").unwrap();
+            refused(&file);
+            assert_eq!(std::fs::read_to_string(&file).unwrap(), "planted");
+        } else {
+            eprintln!("skipped: fs.protected_regular is off");
+        }
+        if on("protected_fifos") {
+            let fifo = dir.path().join("fifo");
+            let name = std::ffi::CString::new(fifo.to_str().unwrap()).unwrap();
+            // SAFETY: a NUL-terminated path.
+            assert_eq!(unsafe { libc::mkfifo(name.as_ptr(), 0o644) }, 0);
+            // With a reader, a write that is not refused does not block.
+            let _reader = std::fs::OpenOptions::new()
+                .read(true)
+                .custom_flags(libc::O_NONBLOCK)
+                .open(&fifo)
+                .unwrap();
+            refused(&fifo);
+        } else {
+            eprintln!("skipped: fs.protected_fifos is off");
+        }
     }
 
     /// `false` on a file system without this kind of attribute.
