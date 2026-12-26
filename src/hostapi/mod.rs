@@ -15,6 +15,7 @@ pub mod hash;
 pub mod http;
 pub mod log;
 pub mod path;
+mod procgroup;
 pub mod registry;
 pub mod service;
 pub mod shell;

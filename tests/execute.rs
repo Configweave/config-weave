@@ -346,3 +346,56 @@ fn the_builtin_package_shows_up_in_list() {
     assert!(text.contains("weave"), "{stdout}");
     assert!(text.contains("execute_once"), "{stdout}");
 }
+
+/// A script with a timeout runs in a process group of its own, which a
+/// terminal's Ctrl-C does not reach. config-weave passes the signal on, and
+/// still dies from it.
+#[test]
+fn an_interrupt_stops_a_script_that_has_a_timeout() {
+    use std::os::unix::process::ExitStatusExt;
+    use std::time::{Duration, Instant};
+
+    let d = tempfile::tempdir().unwrap();
+    let state = tempfile::tempdir().unwrap();
+    let root = d.path();
+    let (started, survived) = (root.join("started"), root.join("survived"));
+    write_playbook(
+        root,
+        &format!(
+            r#"    step "s" {{
+      description = "long script"
+      resource = "weave.execute"
+      properties {{
+        check = "false"
+        run = ": > '{started}'; sleep 4; : > '{survived}'"
+        timeout = 5min
+      }}
+    }}
+"#,
+            started = started.display(),
+            survived = survived.display(),
+        ),
+    );
+    let mut child = Command::new(bin())
+        .args(["apply", ".", "p"])
+        .current_dir(root)
+        .env("CONFIG_WEAVE_STATE_DIR", state.path())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let begin = Instant::now();
+    while !started.exists() {
+        assert!(begin.elapsed() < Duration::from_secs(30), "never started");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert_eq!(
+        unsafe { libc::kill(child.id() as i32, libc::SIGINT) },
+        0,
+        "signal sent"
+    );
+    let status = child.wait().unwrap();
+    assert_eq!(status.signal(), Some(libc::SIGINT), "{status:?}");
+    std::thread::sleep(Duration::from_secs(5));
+    assert!(!survived.exists(), "the script outlived config-weave");
+}
