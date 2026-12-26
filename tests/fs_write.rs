@@ -97,11 +97,9 @@ fn a_write_that_fails_halfway_leaves_the_old_file() {
 
     let out = apply(dir.path(), "trap '' XFSZ; ulimit -f 64");
     assert!(out.contains("File too large"), "{out}");
-    assert_eq!(
-        std::fs::read_to_string(&target).unwrap(),
-        "old contents",
-        "{out}"
-    );
+    // Not assert_eq: a failure would print the whole new contents.
+    let kept = std::fs::read_to_string(&target).unwrap() == "old contents";
+    assert!(kept, "the old contents are gone: {out}");
     let left = std::fs::read_dir(dir.path().join("out")).unwrap().count();
     assert_eq!(left, 2, "no temporary file stays");
 }

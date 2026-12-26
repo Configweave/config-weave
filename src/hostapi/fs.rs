@@ -1197,7 +1197,9 @@ mod tests {
         let acl_of = |path: &Path| {
             let file = std::fs::File::open(path).unwrap();
             let names = xattr_names(&file).unwrap();
-            names.iter().any(|n| n.as_c_str() == c"system.posix_acl_access")
+            names
+                .iter()
+                .any(|n| n.as_c_str() == c"system.posix_acl_access")
         };
         write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
