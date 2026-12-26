@@ -44,17 +44,10 @@ pub fn stderr_tail(out: &Output) -> String {
 /// The message of a failed CLI run. A miette report (vmlab's error format)
 /// keeps its headline (the line that starts with "×") and its first "help:"
 /// line, because the last lines of a report are only the snippet and frame.
-/// Other output keeps its last three lines.
+/// Delegate other reports to the same summary used for guest commands.
 fn summarize_stderr(s: &str, code: Option<i32>) -> String {
-    if let Some(msg) = miette_summary(s) {
-        return msg;
-    }
-    let tail = tail_lines(s, 3);
-    if tail.is_empty() {
-        format!("(no stderr, exit {})", code.unwrap_or(-1))
-    } else {
-        tail.join(" / ")
-    }
+    miette_summary(s)
+        .unwrap_or_else(|| output_tail(s, &format!("(no stderr, exit {})", code.unwrap_or(-1))))
 }
 
 /// The headline and the first help line of a miette report, or `None` when
@@ -72,9 +65,18 @@ fn miette_summary(s: &str) -> Option<String> {
     Some(parts.join(" / "))
 }
 
-/// The interesting last lines of arbitrary command output, with a caller-
-/// supplied fallback when there is nothing to show.
+/// Keep a complete error chain or the last three lines of ordinary output.
 pub fn output_tail(s: &str, fallback: &str) -> String {
+    if s.contains("Caused by:") {
+        let lines: Vec<_> = s.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
+        // Require a headline, the marker and at least one cause.
+        if let Some(start) = lines
+            .windows(3)
+            .rposition(|w| w[0].starts_with("Error:") && w[1] == "Caused by:")
+        {
+            return lines[start..].join(" / ");
+        }
+    }
     let tail = tail_lines(s, 3);
     if tail.is_empty() {
         fallback.into()
@@ -139,7 +141,8 @@ mod tests {
 
     #[test]
     fn output_tail_keeps_error_and_numbered_causes() {
-        let stderr = "starting\nError: gather failed\n\nCaused by:\n    0: read failed\n    1: timeout\n";
+        let stderr =
+            "starting\nError: gather failed\n\nCaused by:\n    0: read failed\n    1: timeout\n";
         let expected = "Error: gather failed / Caused by: / 0: read failed / 1: timeout";
         assert_eq!(output_tail(stderr, "(none)"), expected);
         assert_eq!(summarize_stderr(stderr, Some(1)), expected);
