@@ -914,7 +914,8 @@ fn secret_var_file_does_not_echo_parts_of_an_unquoted_value() {
     for (value, location) in [
         ("orchid meadow willow", "1: unexpected block"),
         ("orchid\nmeadow", "2: unexpected block"),
-        ("orchid meadow:willow", "1: unexpected table"),
+        ("orchid meadow:willow", "1: unexpected block"),
+        ("orchid meadow:\n  | willow |", "1: unexpected table"),
     ] {
         let source = format!("db_password = {value}\n");
         std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
@@ -923,7 +924,8 @@ fn secret_var_file_does_not_echo_parts_of_an_unquoted_value() {
             &["check", ".", "p", "--secret-var-file", "vars.wcl"],
         );
         assert_eq!(code, 2, "{stdout}{stderr}");
-        assert!(stderr.contains(&format!("vars.wcl:{location}")), "{stderr}");
+        let expected = format!("vars.wcl:{location}, expected name = value");
+        assert!(stderr.contains(&expected), "expected {expected}: {stderr}");
         for word in ["orchid", "meadow", "willow"] {
             assert!(!stdout.contains(word) && !stderr.contains(word));
         }
