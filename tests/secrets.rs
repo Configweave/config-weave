@@ -885,6 +885,29 @@ fn a_secret_var_file_value_is_scrubbed_everywhere() {
 }
 
 #[test]
+fn var_files_reject_non_fields_without_quoting_values() {
+    let dir = fixture("    db_password = \"placeholder\"");
+    let source = format!(
+        "db_password = \"{SECRET}\"\nvars {{ a = \"{SECRET}\" }}\n\nlet b = \"{SECRET}\"\n"
+    );
+    std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
+    for flag in ["--var-file", "--secret-var-file"] {
+        let (code, stdout, stderr) = run_in(dir.path(), &["check", ".", "p", flag, "vars.wcl"]);
+        assert_eq!(code, 2, "{flag}: {stdout}{stderr}");
+        assert!(
+            stderr.contains("vars.wcl:2: unexpected block 'vars'"),
+            "{stderr}"
+        );
+        assert!(
+            stderr.contains("vars.wcl:4: unexpected let binding 'b'"),
+            "{stderr}"
+        );
+        assert!(stderr.contains("name = value"), "{stderr}");
+        assert!(!stdout.contains(SECRET) && !stderr.contains(SECRET));
+    }
+}
+
+#[test]
 fn a_broken_secret_var_file_does_not_quote_its_values() {
     let dir = fixture("    db_password = \"placeholder\"");
     let vars = dir.path().join("vars.wcl");
