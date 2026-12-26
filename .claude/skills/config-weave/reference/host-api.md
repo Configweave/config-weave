@@ -189,7 +189,7 @@ command or script string and an options `Value`, and returns
 |---|---|---|
 | `run` | `shell::run(cmd: string, opts: Value) -> Result[CmdOutput, string]` | splits `cmd` with shell-words and executes the program directly; globs, pipes and `$VAR` are literal text |
 | `run_streaming` | `shell::run_streaming(cmd: string, opts: Value) -> Result[CmdOutput, string]` | as `run`, and streams each line through `log` as it arrives: stdout at info, stderr at warn |
-| `bash` | `shell::bash(script: string, opts: Value) -> Result[CmdOutput, string]` | `bash -c`, falls back to `sh`; the way to use pipes, globs and expansion |
+| `bash` | `shell::bash(script: string, opts: Value) -> Result[CmdOutput, string]` | `bash`, falls back to `sh`; the way to use pipes, globs and expansion. The script goes through a private temp file (deleted after the run), never the command line, so its size is not limited; exit codes, output and stdin are those of `bash -c`, except that a last command killed by a signal gives 128 plus the signal number. Programs that the script starts have their own command lines: give them a secret through `env` or `stdin` |
 | `powershell` | `shell::powershell(script: string, opts: Value) -> Result[CmdOutput, string]` | `powershell`, falls back to `pwsh`, with `-NoProfile -NonInteractive`; works on Linux with PowerShell Core. The script goes through a private temp file (deleted after the run), never the command line; exit codes, output and stdin (`$input`, `[Console]::In`) behave as with `-Command`, except that a script-level `return` while `$?` is false exits 0 (see below) |
 
 `shell::powershell` runs the script as a dot-sourced script block followed by
@@ -210,8 +210,16 @@ Pass `Value::Null` for defaults. Any other key is an `Err`.
 |---|---|---|
 | `cwd` | string | working directory for the child |
 | `env` | map of string | environment variables added to the child; a non-string value is an `Err` |
-| `timeout` | int or float | seconds before the child is killed; firing returns `Err` |
-| `stdin` | string | text written to the child's standard input |
+| `timeout` | int or float | seconds before the child and every process it started are killed; firing returns `Err` |
+| `stdin` | string | text written to the child's standard input, of any size; it is written while the output is read, and `timeout` covers it |
+
+A background process that a script leaves behind does not hold the call open:
+it returns when the script has exited and its output has ended, or 2 seconds
+after the exit when something still holds the output. The process keeps
+running, and only a timeout kills it. Later output is lost, so `wait` for a
+background job whose output matters. Redirect the output of a service that
+must outlive config-weave (`myservice >/dev/null 2>&1 &`). A command with a
+timeout runs in its own process group and cannot read from the terminal.
 
 ### CmdOutput
 

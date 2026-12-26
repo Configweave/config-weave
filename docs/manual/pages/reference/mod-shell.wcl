@@ -17,18 +17,21 @@ command or script string and an options `Value`, and returns
 `Result[CmdOutput, string]`. The options argument is required because
 wscript functions have a fixed arity: pass `Value::Null` for the defaults,
 or a `Value::Map` with any of the keys below. A timeout kills the child and
-returns `Err`. It kills the direct child only: a process that the child
-started, such as a command in a `bash` script, keeps running. A timeout too
-large to add to the clock means no timeout.
+every process it started, and returns `Err`. A process that moved itself to a
+session or process group of its own is not killed. A timeout too large to add
+to the clock means no timeout. A command with a timeout cannot read from the
+terminal, because it runs in its own process group.
 PROSE
+
+  p "A script may start a service in the background and end. The call returns when the script has exited and its output has ended. If a background process still holds the output open, the call returns 2 seconds after the exit, with what was written until then, and the process keeps running. Use `wait` in the script when the output of a background job matters. Redirect the output of a service that must outlive config-weave (`myservice >/dev/null 2>&1 &`): the pipe that it inherits closes when config-weave exits."
 
   table {
     rows:
       | "Option" | "Type" | "Meaning" |
       | "`cwd`" | "string" | "working directory for the child" |
       | "`env`" | "map of string" | "environment variables added to the child" |
-      | "`timeout`" | "int or float" | "seconds before the child is killed" |
-      | "`stdin`" | "string" | "text written to the child's standard input" |
+      | "`timeout`" | "int or float" | "seconds before the child and every process it started are killed" |
+      | "`stdin`" | "string" | "text written to the child's standard input, of any size. It is written while the output is read, and `timeout` covers it." |
   }
 
   callout "A non-zero exit is not an Err" {
@@ -79,7 +82,9 @@ shell::bash(script: string, opts: Value) -> Result[CmdOutput, string]
 SRC
   }
 
-  p "Runs `script` with `bash -c`, and falls back to `sh` when bash is absent. This is the way to use pipes, globs and variable expansion."
+  p "Runs `script` with `bash`, and falls back to `sh` when bash is absent. This is the way to use pipes, globs and variable expansion. The script never appears on the command line, so other local users do not see a secret interpolated into it, and its size is not limited: it is written to a private temp file, deleted after the run, which a short `-c` bootstrap reads and runs. Exit codes, output, `$0` and standard input are those of `bash -c`, except that a last command killed by a signal gives the shell's 128 plus the signal number."
+
+  p "This covers the script only. A program that the script starts has its own command line, and so does every command given to `run` and `run_streaming`. Hand a secret to those through `env` or `stdin`."
 
   h2 "powershell"
 
