@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::Path;
 
 use super::git::{self, SyncOutcome};
+use super::install::{self, present};
 use super::{InstalledPkg, PkgFile, RepoDef, cache_dir, packages_root, repo_wcl_path, store};
 use crate::diag::Diag;
 
@@ -181,7 +182,7 @@ pub fn repo_list(dir: &Path) -> Result<(), Diag> {
 
 pub fn add(dir: &Path, package: &str) -> Result<(), Diag> {
     let path = repo_wcl_path(dir);
-    let mut file = ensure_repos(dir)?;
+    let file = ensure_repos(dir)?;
     if let Some(installed) = file.packages.iter().find(|p| p.name == package) {
         return Err(Diag::bare(format!(
             "package '{package}' is already installed (from '{}' @ {}) — use 'pkg update {package}'",
@@ -229,7 +230,7 @@ pub fn add(dir: &Path, package: &str) -> Result<(), Diag> {
     }
 
     let dest = dir.join("pkgs").join(package);
-    if dest.exists() {
+    if present(&dest) {
         return Err(Diag::bare(format!(
             "{} already exists but is not a tracked package — remove it first",
             dest.display()
@@ -238,15 +239,15 @@ pub fn add(dir: &Path, package: &str) -> Result<(), Diag> {
     let src = packages_root(dir, winner)
         .expect("holder has a packages root")
         .join(package);
-    super::copy_dir_filtered(&src, &dest)
-        .map_err(|e| Diag::bare(format!("cannot copy into {}: {e}", dest.display())))?;
-    let commit = git::head_commit(&cache_dir(dir, &winner.name)).map_err(Diag::bare)?;
-    file.packages.push(InstalledPkg {
+    let cache = cache_dir(dir, &winner.name);
+    let commit = git::head_commit(&cache).map_err(Diag::bare)?;
+    let mut recorded = file.clone();
+    recorded.packages.push(InstalledPkg {
         name: package.into(),
         repo: winner.name.clone(),
         commit: commit.clone(),
     });
-    store::save(&path, &file)?;
+    install::install(dir, package, &src, &cache, || store::save(&path, &recorded))?;
     println!(
         "installed '{package}' from '{}' @ {}",
         winner.name,
@@ -276,6 +277,7 @@ pub fn remove(dir: &Path, package: &str) -> Result<(), Diag> {
     } else {
         println!("note: pkgs/{package} was already gone; removing its entry");
     }
+    install::clear_staging(dir, package)?;
     file.packages.retain(|p| p.name != package);
     store::save(&path, &file)?;
     println!("removed '{package}'");
@@ -318,7 +320,6 @@ pub fn update(dir: &Path, package: Option<&str>) -> Result<(), Diag> {
     }
 
     let mut errored = false;
-    let mut changed = false;
     for pkg in &targets {
         match outcomes.get(&pkg.repo).expect("synced above") {
             Err(e) => {
@@ -353,24 +354,24 @@ pub fn update(dir: &Path, package: Option<&str>) -> Result<(), Diag> {
                         continue;
                     }
                 };
-                // Delete-then-copy so files removed upstream vanish too.
-                let dest = dir.join("pkgs").join(&pkg.name);
-                if dest.exists() {
-                    std::fs::remove_dir_all(&dest)
-                        .map_err(|e| Diag::bare(format!("cannot clear {}: {e}", dest.display())))?;
+                // Files and record change together, one package at a time,
+                // so a failure leaves the other packages consistent.
+                let mut recorded = file.clone();
+                if let Some(entry) = recorded.packages.iter_mut().find(|p| p.name == pkg.name) {
+                    entry.commit = tip.clone();
                 }
-                super::copy_dir_filtered(&src, &dest)
-                    .map_err(|e| Diag::bare(format!("cannot copy into {}: {e}", dest.display())))?;
+                let installed = install::install(dir, &pkg.name, &src, &cache, || {
+                    store::save(&path, &recorded)
+                });
+                if let Err(e) = installed {
+                    eprintln!("{}: {}", pkg.name, e.rendered);
+                    errored = true;
+                    continue;
+                }
+                file = recorded;
                 println!("{}: {} -> {}", pkg.name, short(&pkg.commit), short(&tip));
-                if let Some(entry) = file.packages.iter_mut().find(|p| p.name == pkg.name) {
-                    entry.commit = tip;
-                }
-                changed = true;
             }
         }
-    }
-    if changed {
-        store::save(&path, &file)?;
     }
     if errored {
         return Err(Diag::bare("some packages could not be updated".to_string()));

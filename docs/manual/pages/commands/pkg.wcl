@@ -58,7 +58,7 @@ SRC
   }
 
   p <<'PROSE'
-Installs one package. The command syncs every registered repository, finds the first one whose packages root holds `<PACKAGE>/package.wcl`, copies that directory into `pkgs/<PACKAGE>`, and records the package with the repository's head commit in `repo.wcl`. Repositories are searched in registration order. When several hold the package, the first wins and the others are reported as shadowed. The copy skips `.git`, `node_modules`, `target`, `.vmlab` and every other dot-directory.
+Installs one package. The command syncs every registered repository, finds the first one whose packages root holds `<PACKAGE>/package.wcl`, copies that directory into `pkgs/<PACKAGE>`, and records the package with the repository's head commit in `repo.wcl`. Repositories are searched in registration order. When several hold the package, the first wins and the others are reported as shadowed. The copy skips `.git`, `node_modules`, `target`, `.vmlab` and every other dot-directory. A symlink to a place inside the repository is copied as the file or directory it points to. A symlink that leaves the repository, or points into its `.git`, is an error and nothing is installed.
 PROSE
 
   table {
@@ -95,6 +95,10 @@ SRC
 
   p <<'PROSE'
 Re-syncs the source repositories and re-copies installed packages, then records the new commit. With no argument every installed package is updated. `pkgs/<name>` is a managed directory: when the source repository has moved, local edits inside it are lost. Keep local changes in a package of your own instead.
+PROSE
+
+  p <<'PROSE'
+A package is replaced as a whole. The new copy is made in `pkgs/.weave-pkg-<name>`, takes the place of the old one only when it is complete, and its commit is saved at once. When a package cannot be updated, its old files and its old entry in `repo.wcl` stay, the other packages are still updated, and the command exits with 2. A killed run can leave the `.weave-pkg-` folder behind: the playbook loader ignores it, and the next `pkg add`, `pkg update` or `pkg remove` that changes that package clears it.
 PROSE
 
   table {
@@ -199,5 +203,5 @@ SRC
 
   h2 "Exit status"
 
-  p "0 when the operation completed, including a `search` with no matches. 2 on any error: a package or repository that does not exist, an invalid name, a `repo.wcl` that fails its schema, a directory that could not be copied or removed, or a `git` command that failed for the operation to proceed. A repository that fails to sync during `add`, `update` or `search` is a warning, not an error, as long as the operation can still complete."
+  p "0 when the operation completed, including a `search` with no matches. 2 on any error: a package or repository that does not exist, an invalid name, a `repo.wcl` that fails its schema, a directory that could not be copied or removed, a symlink that leaves the repository, or a `git` command that failed for the operation to proceed. A repository that fails to sync during `add`, `update` or `search` is a warning, not an error, as long as the operation can still complete."
 }
