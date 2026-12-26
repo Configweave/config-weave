@@ -67,7 +67,7 @@ pub fn run(
                         &pb.source,
                         wcl_span(f.span()),
                     )),
-                    Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
+                    Err(FieldValueError::Unresolved(e) | FieldValueError::Locked(e) | FieldValueError::Eval(e)) => {
                         diags.push(Diag::from_eval(
                             e,
                             &pb.root.join("playbook.wcl"),

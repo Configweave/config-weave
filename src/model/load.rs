@@ -10,10 +10,10 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use wcl_lang::{Block, Document, Field, Value};
+use wcl_lang::{Block, Document, EvalError, Field, Value};
 use wscript_std::DynValue;
 
-use crate::convert::{FieldValueError, field_value_dyn, is_symbol_literal, wcl_to_dyn};
+use crate::convert::{FieldValue, FieldValueError, field_value_dyn, is_symbol_literal, wcl_to_dyn};
 use crate::diag::{Diag, wcl_span};
 use crate::vocab;
 
@@ -47,9 +47,10 @@ pub fn load(dir: &Path) -> Loaded {
     let packages = load_packages(dir, &mut diags);
 
     let with_import = vocab::with_import(&source, vocab::PLAYBOOK_IMPORT, false);
-    // `secret()` must resolve to *something* for property type-checking to
-    // proceed without a password; whether a call is actually encrypted is
-    // decided by the syntactic scan in `engine::validate`.
+    // No password is bound yet, so a `secret()` that loading evaluates is an
+    // error: `static_value` defers the ones that belong to run time, and any
+    // other is reported. Whether a call is actually encrypted is decided by
+    // the syntactic scan in `engine::validate`.
     let env = crate::secrets::env::locked();
     let doc = match Document::open_at_with_loader(
         &with_import,
@@ -72,6 +73,7 @@ pub fn load(dir: &Path) -> Loaded {
         diags.push(Diag::from_eval(err, &playbook_path, &source));
     }
     check_required_fields(&doc, &playbook_path, &source, &mut diags);
+    check_labels_hold_no_secret(&doc, &playbook_path, &source, &mut diags);
 
     let Some(pb_block) = doc.block("playbook") else {
         diags.push(Diag::bare(format!(
@@ -88,6 +90,7 @@ pub fn load(dir: &Path) -> Loaded {
         file: &playbook_path,
         source: &source,
         diags: &mut diags,
+        secrets_rejected: false,
     };
     let mut loader = PlaybookLoader {
         ctx,
@@ -184,12 +187,23 @@ struct Ctx<'a> {
     file: &'a Path,
     source: &'a str,
     diags: &'a mut Vec<Diag>,
+    /// The scan already reported every `secret()` in this file and its
+    /// imports as misplaced, so reaching one is not a second error.
+    secrets_rejected: bool,
 }
 
 impl Ctx<'_> {
     fn err(&mut self, message: impl Into<String>, span: (usize, usize)) {
         self.diags
             .push(Diag::spanned(message, "here", self.file, self.source, span));
+    }
+
+    /// Report a value that failed to evaluate.
+    fn eval_err(&mut self, e: EvalError) {
+        if self.secrets_rejected && crate::secrets::env::is_locked(&e) {
+            return;
+        }
+        self.diags.push(Diag::from_eval(e, self.file, self.source));
     }
 }
 
@@ -852,7 +866,7 @@ impl PlaybookLoader<'_> {
             let Some(decl) = lookup_param(&declared, f.name(), what, span, &mut self.ctx) else {
                 continue;
             };
-            match field_value_dyn(&f) {
+            match static_value(&f) {
                 Ok(fv) => {
                     check_symbol_spelling(
                         decl,
@@ -871,9 +885,7 @@ impl PlaybookLoader<'_> {
                 // Variable references resolve at run time; checked then.
                 Err(FieldValueError::Unresolved(_)) => {}
                 Err(FieldValueError::Eval(e)) => {
-                    self.ctx
-                        .diags
-                        .push(Diag::from_eval(e, self.ctx.file, self.ctx.source));
+                    self.ctx.eval_err(e);
                 }
             }
         }
@@ -1081,6 +1093,7 @@ fn validate_pending(
         file: &p.file,
         source: &p.source,
         diags,
+        secrets_rejected: false,
     };
     for s in &p.composite_steps {
         if s.kind == StepKind::Wait {
@@ -1331,7 +1344,7 @@ fn deferred_pairs(block: &Block<'_>, what: &str, ctx: &mut Ctx<'_>) -> Vec<Defer
     let mut out = Vec::new();
     for f in block.fields() {
         let fspan = wcl_span(f.span());
-        let (value, symbol_literal) = match field_value_dyn(&f) {
+        let (value, symbol_literal) = match static_value(&f) {
             Ok(fv) => (Some(fv.value), fv.symbol_literal),
             Err(FieldValueError::Unresolved(_)) => (None, false),
             Err(FieldValueError::Convert(e)) => {
@@ -1339,7 +1352,7 @@ fn deferred_pairs(block: &Block<'_>, what: &str, ctx: &mut Ctx<'_>) -> Vec<Defer
                 continue;
             }
             Err(FieldValueError::Eval(e)) => {
-                ctx.diags.push(Diag::from_eval(e, ctx.file, ctx.source));
+                ctx.eval_err(e);
                 continue;
             }
         };
@@ -1627,16 +1640,21 @@ fn load_package_source(
     let pkg_dir = dir;
     // `secret()` is playbook-only, but the builtin is registered here too
     // so a misplaced call reports the explicit rejection below rather than
-    // a bare "unknown identifier".
-    if let Ok(calls) = crate::secrets::scan::scan_source(source, &wcl_path.display().to_string()) {
-        diags.extend(crate::secrets::reject_calls(
-            source,
-            wcl_path,
-            &calls,
-            "packages are shared and distributed via git, so a package \
-             cannot hold a value encrypted under one playbook's password",
-        ));
-    }
+    // a bare "unknown identifier". A file that cannot be read is WCL's to
+    // report, when it loads the same import.
+    let rejected: Vec<Diag> = crate::secrets::sources::collect(wcl_path, source)
+        .files
+        .iter()
+        .flat_map(|file| {
+            crate::secrets::reject_calls(
+                file,
+                "packages are shared and distributed via git, so a package \
+                 cannot hold a value encrypted under one playbook's password",
+            )
+        })
+        .collect();
+    let secrets_rejected = !rejected.is_empty();
+    diags.extend(rejected);
 
     let with_import = vocab::with_import(source, vocab::PACKAGE_IMPORT, false);
     let env = crate::secrets::env::locked();
@@ -1657,12 +1675,16 @@ fn load_package_source(
         diags.push(Diag::from_eval(err, wcl_path, source));
     }
     check_required_fields(&doc, wcl_path, source, diags);
+    if !secrets_rejected {
+        check_labels_hold_no_secret(&doc, wcl_path, source, diags);
+    }
 
     let pkg_block = doc.block("package")?;
     let mut ctx = Ctx {
         file: wcl_path,
         source,
         diags,
+        secrets_rejected,
     };
 
     let name = label_string(&pkg_block)?;
@@ -2452,7 +2474,7 @@ fn static_pairs(block: &Block<'_>, noun: &str, what: &str, ctx: &mut Ctx<'_>) ->
     let mut out = Vec::new();
     for f in block.fields() {
         let fspan = wcl_span(f.span());
-        match field_value_dyn(&f) {
+        match static_value(&f) {
             Ok(fv) => out.push(StaticPair {
                 name: f.name().to_string(),
                 value: fv.value,
@@ -2474,7 +2496,7 @@ fn static_pairs(block: &Block<'_>, noun: &str, what: &str, ctx: &mut Ctx<'_>) ->
                 );
             }
             Err(FieldValueError::Eval(e)) => {
-                ctx.diags.push(Diag::from_eval(e, ctx.file, ctx.source));
+                ctx.eval_err(e);
             }
         }
     }
@@ -2656,7 +2678,7 @@ fn load_params_of(block: &Block<'_>, kind: &str, ctx: &mut Ctx<'_>) -> Vec<Param
                     }
                 },
                 Err(e) => {
-                    ctx.diags.push(Diag::from_eval(e, ctx.file, ctx.source));
+                    ctx.eval_err(e);
                     None
                 }
             }
@@ -2729,6 +2751,50 @@ fn check_required_fields(doc: &Document, file: &Path, source: &str, diags: &mut 
     }
 }
 
+/// [`field_value_dyn`] for checks that run before the password is known. A
+/// property that is nothing but a `secret()` call is a string whatever it
+/// decrypts to, so an empty one stands in for the *type* check; the value
+/// goes no further than that. Any other use of a `secret()` is deferred to
+/// run time, like a reference to a variable.
+fn static_value(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
+    match field_value_dyn(f) {
+        Err(FieldValueError::Locked(_))
+            if crate::secrets::scan::is_bare_call(&f.to_source()) =>
+        {
+            Ok(FieldValue {
+                value: DynValue::String(String::new()),
+                symbol_literal: false,
+            })
+        }
+        Err(FieldValueError::Locked(e)) => Err(FieldValueError::Unresolved(e)),
+        other => other,
+    }
+}
+
+/// Labels name things: plays, steps, variables. They are read before the
+/// password is known, and [`label_string`] drops a label that fails to
+/// evaluate, which would silently drop the step it names.
+fn check_labels_hold_no_secret(
+    doc: &Document,
+    file: &Path,
+    source: &str,
+    diags: &mut Vec<Diag>,
+) {
+    fn walk(block: &Block<'_>, file: &Path, source: &str, diags: &mut Vec<Diag>) {
+        if let Err(e) = block.labels()
+            && crate::secrets::env::is_locked(&e)
+        {
+            diags.push(Diag::from_eval(e, file, source));
+        }
+        for b in block.blocks() {
+            walk(&b, file, source, diags);
+        }
+    }
+    for b in doc.blocks() {
+        walk(&b, file, source, diags);
+    }
+}
+
 pub fn label_string(block: &Block<'_>) -> Option<String> {
     match block.labels().ok()?.into_iter().next()? {
         Value::Utf8(s) | Value::Ascii(s) | Value::Identifier(s) => Some(s),
@@ -2741,8 +2807,7 @@ fn field_value(block: &Block<'_>, name: &str, ctx: &mut Ctx<'_>) -> Option<Value
     match f.value() {
         Ok(v) => Some(v.clone()),
         Err(e) => {
-            ctx.diags
-                .push(Diag::from_eval(e.clone(), ctx.file, ctx.source));
+            ctx.eval_err(e.clone());
             None
         }
     }
@@ -2849,7 +2914,7 @@ fn check_wait_fields(block: &Block<'_>, kind: StepKind, what: &str, ctx: &mut Ct
             continue;
         }
         let fspan = wcl_span(f.span());
-        let value = match field_value_dyn(&f) {
+        let value = match static_value(&f) {
             Ok(fv) => fv.value,
             Err(FieldValueError::Unresolved(_)) => continue,
             Err(FieldValueError::Convert(e)) => {
@@ -2857,7 +2922,7 @@ fn check_wait_fields(block: &Block<'_>, kind: StepKind, what: &str, ctx: &mut Ct
                 continue;
             }
             Err(FieldValueError::Eval(e)) => {
-                ctx.diags.push(Diag::from_eval(e, ctx.file, ctx.source));
+                ctx.eval_err(e);
                 continue;
             }
         };

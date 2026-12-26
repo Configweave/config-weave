@@ -43,7 +43,7 @@ pub enum Origin {
 pub struct VarStore {
     vals: HashMap<String, (Origin, Value)>,
     /// Present once a password has been resolved; makes `secret("…")`
-    /// decrypt rather than evaluate to the locked placeholder.
+    /// decrypt; without it, evaluating one is an error.
     secrets: Option<Arc<crate::secrets::SecretCtx>>,
 }
 
@@ -95,7 +95,7 @@ impl VarStore {
 
     /// Environment with the `__weave_var` builtin serving stored values,
     /// plus `secret()` — decrypting when a password has been bound,
-    /// otherwise the locked placeholder.
+    /// otherwise failing.
     pub fn environment(&self) -> Environment {
         let store: Arc<HashMap<String, Value>> = Arc::new(
             self.vals

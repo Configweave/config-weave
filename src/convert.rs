@@ -30,6 +30,9 @@ pub enum FieldValueError {
     /// phase. Validation defers these to run time; at run time an
     /// unresolved reference is a real failure, so the error is carried.
     Unresolved(EvalError),
+    /// The value holds a `secret()` and no password is bound. Like
+    /// `Unresolved`: expected during validation, a failure at run time.
+    Locked(EvalError),
     /// WCL evaluation failed.
     Eval(EvalError),
     /// The value evaluated but has no script representation.
@@ -58,6 +61,7 @@ pub fn field_value_dyn(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
         Err(e @ EvalError::UnresolvedReference { .. }) => {
             Err(FieldValueError::Unresolved(e.clone()))
         }
+        Err(e) if crate::secrets::env::is_locked(e) => Err(FieldValueError::Locked(e.clone())),
         Err(original) => {
             if matches!(original, EvalError::UnitWithoutType { .. })
                 && let Ok(v) = f.value_typed(DURATION_TYPE)

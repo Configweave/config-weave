@@ -1148,7 +1148,14 @@ fn a_secret_in_a_field_read_before_the_password_is_an_error() {
         std::fs::write(dir.path().join("playbook.wcl"), changed).unwrap();
         let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
         assert_eq!(code, 2, "{to}: {stderr}");
-        assert!(stderr.contains("before the secrets are unlocked"), "{stderr}");
+        // The report wraps long messages at the width of the terminal.
+        let words: Vec<&str> = stderr.split_whitespace().filter(|w| *w != "│").collect();
+        assert!(
+            words
+                .join(" ")
+                .contains("read before the secrets are unlocked"),
+            "{stderr}"
+        );
         assert!(
             stderr.contains("validation failed with 1 error"),
             "{stderr}"
