@@ -125,7 +125,7 @@ SRC
   table {
     rows:
       | "Field" | "Type" | "Required" | "Meaning" |
-      | "label" | "string" | "yes" | "The play name, passed to `check` and `apply`." |
+      | "label" | "string" | "yes" | "The play name, passed to `check` and `apply`. Unique within the playbook." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
       | "`parallel`" | "bool" | "no, default `true`" | "`false` forces strict declaration order." |
       | "`step`" | "block, repeatable" | "no" | "Steps directly under the play. See [step](ref_playbook)." |
@@ -151,7 +151,7 @@ SRC
   table {
     rows:
       | "Field" | "Type" | "Required" | "Meaning" |
-      | "label" | "string" | "yes" | "The container name, one segment of a step's report path." |
+      | "label" | "string" | "yes" | "The container name, one segment of a step's report path. Unique among the containers of the same parent." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
       | "`condition`" | "bool expression" | "no" | "When false, every child step reports *skipped*." |
       | "`step`" | "block, repeatable" | "no" | "Child steps." |
@@ -286,7 +286,7 @@ PROSE
       | "label" | "string" | "yes" | "The composite name. Shares a namespace with resources, and the bare-name namespace with playbook-local probes." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
       | "`arg`" | "block, repeatable" | "no" | "Declared arguments. See [arg](ref_playbook)." |
-      | "`step`" | "block, repeatable" | "no" | "The body. Each step has the fields of a playbook [step](ref_playbook), wait steps included, and an invocation's own `concurrency` tightens every resource step of the body. Wait steps in the body stay `parallel`." |
+      | "`step`" | "block, repeatable" | "no" | "The body. Each step has the fields of a playbook [step](ref_playbook), wait steps included, and an invocation's own `concurrency` tightens every resource step of the body, nested composites included: the stricter class wins at each level. Wait steps in the body stay `parallel`." |
   }
 
   h2 "probe"

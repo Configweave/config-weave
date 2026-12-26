@@ -161,7 +161,7 @@ play "default" {
 
 | Field | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| label | string | yes | | The play name, passed to `check` and `apply`. |
+| label | string | yes | | The play name, passed to `check` and `apply`. Unique within the playbook. |
 | `description` | string | yes | | One-line summary for the docs. |
 | `parallel` | bool | no | `true` | `false` runs steps one at a time in declaration order, ignoring the graph. |
 | `step` | block, repeatable | no | | Steps directly under the play. |
@@ -180,7 +180,7 @@ container "web" {
 
 | Field | Type | Required | Default | Meaning |
 |---|---|---|---|---|
-| label | string | yes | | The container name, one segment of a step's report path. |
+| label | string | yes | | The container name, one segment of a step's report path. Unique among the containers of the same parent. |
 | `description` | string | yes | | One-line summary for the docs. |
 | `condition` | bool expression | no | | When false, every child step reports Skipped. |
 | `step` | block, repeatable | no | | Child steps. |
@@ -401,7 +401,8 @@ Rules:
   indirectly, is rejected by name as a cycle.
 - A body may hold wait steps. An unqualified `wait_for` in a playbook
   composite names a playbook-local probe.
-- An invocation's own `concurrency` tightens every resource step of the body;
+- An invocation's own `concurrency` tightens every resource step of the body,
+  nested composites included (the stricter class wins at each level);
   wait steps in the body stay `parallel`. A body
   step may carry its own `concurrency`. An `expect` field (testlab steps only)
   is rejected in a composite body.

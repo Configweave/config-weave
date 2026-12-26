@@ -346,7 +346,7 @@ This is the whole set.
 | `exclusive` | At most one step of this resource type runs at a time. Steps of other resources continue. The package-manager lock case. |
 | `global` | The step runs alone. The scheduler drains every in-flight step, runs this one, then resumes. The reboot or kernel-update case. |
 
-Tighten-only rule: a step may declare a class tighter than its resource (`parallel` < `exclusive` < `global`), and an invocation's class tightens every step of a composite body, but a step declaring a looser class than its resource fails validation. Declare the loosest correct class on the resource, because a resource defaulting to `exclusive` can never run two unrelated instances at once. A step whose script touches a shared lock declares `concurrency = "exclusive"` on the step. The scheduler honours the class for every step of the resource; a play with `parallel = false` runs in declaration order instead.
+Tighten-only rule: a step may declare a class tighter than its resource (`parallel` < `exclusive` < `global`), and an invocation's class tightens every step of a composite body, nested composites included, but a step declaring a looser class than its resource fails validation. Declare the loosest correct class on the resource, because a resource defaulting to `exclusive` can never run two unrelated instances at once. A step whose script touches a shared lock declares `concurrency = "exclusive"` on the step. The scheduler honours the class for every step of the resource; a play with `parallel = false` runs in declaration order instead.
 
 ### Lock groups
 
