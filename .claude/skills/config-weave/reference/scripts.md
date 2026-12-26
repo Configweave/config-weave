@@ -193,7 +193,7 @@ The status a step reports, as printed in human output and as the stable
 | reboot required | `reboot_required` | `check` or `apply` returned `RebootRequired`. |
 | skipped | `skipped` | The step's or an enclosing container's `condition` was false. |
 | error | `error` | An `Err`, a VM fault, or a re-check that disagreed with `apply`. |
-| not run | `not_run` | The run halted before the step, or a dependency errored or did not run. |
+| not run | `not_run` | The run halted before the step or never started, or a dependency errored or did not run. |
 
 A wait step reports from the same set: ready on the first attempt is *already
 configured*, ready after waiting *configured*, not ready in check *not
