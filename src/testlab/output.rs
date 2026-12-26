@@ -68,13 +68,28 @@ fn miette_summary(s: &str) -> Option<String> {
 /// Keep a complete error chain or the last three lines of ordinary output.
 pub fn output_tail(s: &str, fallback: &str) -> String {
     if s.contains("Caused by:") {
-        let lines: Vec<_> = s.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-        // Require a headline, the marker and at least one cause.
-        if let Some(start) = lines
-            .windows(3)
-            .rposition(|w| w[0].starts_with("Error:") && w[1] == "Caused by:")
-        {
-            return lines[start..].join(" / ");
+        let lines: Vec<_> = s.lines().map(str::trim_end).collect();
+        for (i, line) in lines.iter().enumerate().rev() {
+            if line.trim_start() != "Caused by:" {
+                continue;
+            }
+            let Some(headline) = lines[..i].iter().rev().find(|l| !l.is_empty()) else {
+                continue;
+            };
+            if !headline.trim_start().starts_with("Error:") {
+                continue;
+            }
+            // The CLI indents causes and their continuation lines.
+            let mut parts = vec![headline.trim_start(), "Caused by:"];
+            for cause in &lines[i + 1..] {
+                if !cause.starts_with(char::is_whitespace) {
+                    break;
+                }
+                parts.push(cause.trim_start());
+            }
+            if parts.len() > 2 {
+                return parts.join(" / ");
+            }
         }
     }
     let tail = tail_lines(s, 3);
