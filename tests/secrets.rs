@@ -908,6 +908,28 @@ fn var_files_reject_non_fields_without_quoting_values() {
 }
 
 #[test]
+fn secret_var_file_does_not_echo_parts_of_an_unquoted_value() {
+    let dir = fixture("    db_password = \"placeholder\"");
+    for (value, location) in [
+        ("orchid meadow willow", "1: unexpected block"),
+        ("orchid\nmeadow", "2: unexpected block"),
+        ("orchid meadow:willow", "1: unexpected table"),
+    ] {
+        let source = format!("db_password = {value}\n");
+        std::fs::write(dir.path().join("vars.wcl"), source).unwrap();
+        let (code, stdout, stderr) = run_in(
+            dir.path(),
+            &["check", ".", "p", "--secret-var-file", "vars.wcl"],
+        );
+        assert_eq!(code, 2, "{stdout}{stderr}");
+        assert!(stderr.contains(&format!("vars.wcl:{location}")), "{stderr}");
+        for word in ["orchid", "meadow", "willow"] {
+            assert!(!stdout.contains(word) && !stderr.contains(word));
+        }
+    }
+}
+
+#[test]
 fn a_broken_secret_var_file_does_not_quote_its_values() {
     let dir = fixture("    db_password = \"placeholder\"");
     let vars = dir.path().join("vars.wcl");
