@@ -29,7 +29,7 @@ This is the whole surface. Every option is accepted by every subcommand; only th
 
 | Option | Value | Meaning |
 |---|---|---|
-| `--var` | `KEY=VALUE` | Override a playbook variable. Repeatable. `KEY` must be an identifier. `VALUE` is parsed as a WCL expression when it is one, otherwise taken as a plain string. |
+| `--var` | `KEY=VALUE` | Override a playbook variable. Repeatable. `KEY` must be an identifier. `VALUE` is parsed as a WCL expression when it is one, otherwise taken as a plain string. A `KEY` that is neither in `vars` nor a `gather` label still binds, but `validate`, `check` and `apply` print a warning (a `warning` event with `--events-ndjson`). |
 | `--var-file` | `PATH` | Merge a WCL file's top-level `name = value` fields into scope. Each field is evaluated on its own and cannot reference other variables. `--var` wins over `--var-file`. |
 | `--secret-var-file` | `PATH` | Like `--var-file`, but every value is secret. Each string and number in the file, including those inside lists and maps, is scrubbed from all output: reports, the event stream, diagnostics, script `log` output and `--log-file`. Values shorter than four characters are not masked. A name set in both files is an error. If the file fails to load, the error gives the count but not the text, because the text would quote the file's values. |
 | `--password-stdin` | | Read the secrets password from stdin (one line). Trailing newline stripped. |
@@ -90,12 +90,14 @@ config-weave apply [OPTIONS] <PLAYBOOK_DIR> <PLAY>
 | Option | Value | Meaning |
 |---|---|---|
 | `--events-ndjson` | | As for `check`. Combine with `--json` for a fully machine-readable run. |
-| `--continue-on-error` | | Keep dispatching after an Error instead of halting once in-flight steps finish. Without it a halt also cancels wait steps at their next pause (`not_run`). |
+| `--continue-on-error` | | Keep dispatching after an Error instead of halting once in-flight steps finish. Without it a halt also cancels wait steps at their next pause (`not_run`), and a step that is certain to fail stops the run before the first step. |
 | `--jobs` | `N` | Worker pool size. Wait steps run on their own threads and never take a worker. |
 
 ```console
 config-weave apply ./my-playbook baseline --var hostname=web01 --json > report.json
 ```
+
+Every condition and property of the play is evaluated before the first step. When a step is certain to fail (an unknown name, a wrong type through a variable), the run stops there and changes nothing: that step is `error`, the others `not_run`, exit 1. A failure that depends on a gathered value does not stop the run, because an earlier step can create what the gatherer did not find.
 
 Exit: 0 when every step is `configured`, `already_configured` or `skipped`. 1 when any step ended in Error (including a re-check disagreement and a wait step that timed out). 2 when validation failed, a variable or password could not be resolved, or the play does not exist. 3 when a step returned RebootRequired and no step errored: the play halted, later steps report `not run`; reboot and run `apply` again to resume through the DAG. Error takes priority over reboot.
 
@@ -127,7 +129,7 @@ Exit: 0 when the playbook loaded. 2 when it could not be parsed or failed a load
 
 ## validate
 
-Runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of `check`, `apply`, `test` and `docs`. Validation is platform independent.
+Runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of `check`, `apply`, `test` and `docs`, except the last stage: only `validate` reports unknown names in every play. Validation is platform independent.
 
 ```console
 config-weave validate [OPTIONS] <PLAYBOOK_DIR>
@@ -137,7 +139,7 @@ config-weave validate [OPTIONS] <PLAYBOOK_DIR>
 |---|---|
 | `PLAYBOOK_DIR` | The playbook directory. |
 
-`--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. Variable and password options are accepted but not consulted.
+`--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables; the password options are not consulted.
 
 ```console
 config-weave validate ./my-playbook

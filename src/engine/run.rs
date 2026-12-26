@@ -21,16 +21,21 @@
 //! in flight, so a `global` step drains them and a sequential play
 //! (`parallel = false`) runs them one step at a time like anything else.
 //!
+//! In apply mode a plan that is certain to fail stops the run before the
+//! first step, unless --continue-on-error: the steps ahead of it would
+//! change the machine on the way to an error that is already known. See
+//! [`certain_failure`] for what counts as certain.
+//!
 //! Halting (Error without --continue-on-error, or RebootRequired in
 //! apply) stops dispatching and lets in-flight resource steps finish — no
 //! mid-flight cancellation of a half-run script. Wait steps are the
 //! exception: they are cancelled at their next pause and report `NotRun`.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use wcl_lang::{Block, Value};
+use wcl_lang::{Block, Document, EvalError, Value};
 use wscript::Context;
 use wscript_std::DynValue;
 
@@ -44,7 +49,7 @@ use super::events::{Event, EventSink, Phase};
 use super::gather::apply_param_defaults;
 use super::scripts::{CompiledProbe, CompiledResource, EntryKind, ScriptSet};
 use super::status::*;
-use super::vars::VarStore;
+use super::vars::{self, VarStore};
 use super::wait::{self, Cancel, WaitSpec};
 
 pub struct RunOptions {
@@ -64,7 +69,7 @@ pub fn default_jobs() -> usize {
 /// What the planner decided for one step.
 enum Plan {
     Skip(Option<String>),
-    Fail(String),
+    Fail(PlanError),
     Run {
         resource_key: String,
         concurrency: Concurrency,
@@ -80,6 +85,40 @@ enum Plan {
     },
 }
 
+/// Why a step cannot be planned.
+#[derive(Clone)]
+struct PlanError {
+    message: String,
+    /// The step names something that is not in scope. No fact and no earlier
+    /// step can put it there.
+    unknown_name: bool,
+}
+
+impl From<String> for PlanError {
+    fn from(message: String) -> PlanError {
+        PlanError {
+            message,
+            unknown_name: false,
+        }
+    }
+}
+
+impl From<&str> for PlanError {
+    fn from(message: &str) -> PlanError {
+        message.to_string().into()
+    }
+}
+
+impl PlanError {
+    /// A WCL evaluation failure of `what`.
+    fn eval(what: &str, e: &EvalError) -> PlanError {
+        PlanError {
+            message: format!("{what}: {e}"),
+            unknown_name: matches!(e, EvalError::UnresolvedReference { .. }),
+        }
+    }
+}
+
 /// Execute one play. `store` must already hold gatherer results and
 /// overrides. Returns the deterministic, declaration-ordered report.
 pub fn run_play(
@@ -91,51 +130,31 @@ pub fn run_play(
     opts: &RunOptions,
 ) -> Result<RunReport, Vec<Diag>> {
     let started = Instant::now();
-    let doc = store.open_playbook(pb).map_err(|d| vec![d])?;
-    let play_block = find_play_block(&doc, &play.name).ok_or_else(|| {
-        vec![Diag::bare(format!(
-            "play '{}' not found at run time",
-            play.name
-        ))]
-    })?;
-
-    let mut step_blocks: HashMap<(Vec<String>, String), Block<'_>> = HashMap::new();
-    let mut container_blocks: HashMap<Vec<String>, Block<'_>> = HashMap::new();
-    index_blocks(
-        &play_block,
-        &mut Vec::new(),
-        &mut step_blocks,
-        &mut container_blocks,
-    );
-
     let steps: Vec<&Step> = play.steps();
     let dag = dag::build(play)?;
 
     // ---- plan phase: evaluate conditions and properties in order.
-    let mut planner = Planner {
-        pb,
-        store,
-        step_blocks: &step_blocks,
-        container_blocks: &container_blocks,
-        container_cache: HashMap::new(),
-        arg_cache: HashMap::new(),
-    };
-    let plans: Vec<Plan> = steps.iter().map(|step| planner.plan(step)).collect();
-    drop(planner);
-    drop(doc);
+    let plans = plan_steps(pb, play, store, &steps)?;
+    let refused = opts.mode == Mode::Apply
+        && !opts.continue_on_error
+        && certain_failure(pb, play, store, &steps, &plans)?;
 
     // ---- dispatch phase.
     let workers = if play.parallel { opts.jobs.max(1) } else { 1 };
-    let reports = schedule(
-        &steps,
-        &plans,
-        &dag,
-        scripts,
-        ctx,
-        opts,
-        workers,
-        !play.parallel,
-    );
+    let reports = if refused {
+        refuse(&steps, &plans, opts)
+    } else {
+        schedule(
+            &steps,
+            &plans,
+            &dag,
+            scripts,
+            ctx,
+            opts,
+            workers,
+            !play.parallel,
+        )
+    };
 
     let gathered = pb
         .gathers
@@ -157,9 +176,112 @@ pub fn run_play(
     })
 }
 
-/// Outcome of evaluating one composite invocation: the argument map its
-/// body runs under, or `None` when its condition ruled it out.
-type Args = Result<Option<HashMap<String, DynValue>>, String>;
+/// Evaluate the conditions and properties of every step, in declaration
+/// order, in the scope of `store`.
+fn plan_steps(
+    pb: &Playbook,
+    play: &Play,
+    store: &VarStore,
+    steps: &[&Step],
+) -> Result<Vec<Plan>, Vec<Diag>> {
+    let doc = store.open_playbook(pb).map_err(|d| vec![d])?;
+    let play_block = find_play_block(&doc, &play.name).ok_or_else(|| {
+        vec![Diag::bare(format!(
+            "play '{}' not found at run time",
+            play.name
+        ))]
+    })?;
+
+    let mut step_blocks: HashMap<(Vec<String>, String), Block<'_>> = HashMap::new();
+    let mut container_blocks: HashMap<Vec<String>, Block<'_>> = HashMap::new();
+    index_blocks(
+        &play_block,
+        &mut Vec::new(),
+        &mut step_blocks,
+        &mut container_blocks,
+    );
+
+    let mut planner = Planner {
+        pb,
+        store,
+        step_blocks: &step_blocks,
+        container_blocks: &container_blocks,
+        container_cache: HashMap::new(),
+        arg_cache: HashMap::new(),
+    };
+    Ok(steps.iter().map(|step| planner.plan(step)).collect())
+}
+
+/// Whether a step is certain to fail however often the play runs.
+///
+/// A failure that depends on a gathered value is not certain. A fact can be
+/// missing until an earlier step installs what it describes, and the next
+/// run then plans the step. Refusing to start would keep that earlier step
+/// from ever running. So a failure counts when it is an unknown name, or
+/// when the step also fails with every gathered value left out.
+fn certain_failure(
+    pb: &Playbook,
+    play: &Play,
+    store: &VarStore,
+    steps: &[&Step],
+    plans: &[Plan],
+) -> Result<bool, Vec<Diag>> {
+    let mut failed = false;
+    for plan in plans {
+        if let Plan::Fail(e) = plan {
+            if e.unknown_name {
+                return Ok(true);
+            }
+            failed = true;
+        }
+    }
+    if !failed {
+        return Ok(false);
+    }
+    let without_facts = plan_steps(pb, play, &store.without_facts(pb), steps)?;
+    Ok(plans
+        .iter()
+        .zip(&without_facts)
+        .any(|(real, bare)| matches!((real, bare), (Plan::Fail(_), Plan::Fail(_)))))
+}
+
+/// Report a play that was stopped before its first step: every failed plan
+/// as an error, and the steps that could have run as not run.
+fn refuse(steps: &[&Step], plans: &[Plan], opts: &RunOptions) -> Vec<StepReport> {
+    steps
+        .iter()
+        .zip(plans)
+        .enumerate()
+        .map(|(idx, (step, plan))| {
+            let (status, message) = match plan {
+                Plan::Fail(e) => (StepStatus::Error, Some(e.message.clone())),
+                Plan::Skip(msg) => (StepStatus::Skipped, msg.clone()),
+                Plan::Run { .. } | Plan::Wait { .. } => (
+                    StepStatus::NotRun,
+                    Some("the play did not start, because another step cannot be planned".into()),
+                ),
+            };
+            (opts.events)(Event::StepResolved {
+                idx,
+                name: step.name.clone(),
+                status,
+            });
+            quick_report(step, status, message)
+        })
+        .collect()
+}
+
+/// The arguments one composite invocation supplies to its body.
+#[derive(Clone)]
+struct ArgValues {
+    known: HashMap<String, DynValue>,
+    /// Supplied, but computed from a value that is not known yet.
+    pending: BTreeSet<String>,
+}
+
+/// Outcome of evaluating one composite invocation: the arguments its body
+/// runs under, or `None` when its condition ruled it out.
+type Args = Result<Option<ArgValues>, PlanError>;
 
 /// The plan phase's working state. Conditions and arguments are memoized
 /// per path, so a container or a composite invocation is evaluated once
@@ -169,7 +291,7 @@ struct Planner<'a, 'd> {
     store: &'a VarStore,
     step_blocks: &'a HashMap<(Vec<String>, String), Block<'d>>,
     container_blocks: &'a HashMap<Vec<String>, Block<'d>>,
-    container_cache: HashMap<Vec<String>, Result<bool, String>>,
+    container_cache: HashMap<Vec<String>, Result<bool, PlanError>>,
     /// Keyed by the invocation's full `container_path` (its own segment
     /// included), which is unique within a play.
     arg_cache: HashMap<Vec<String>, Args>,
@@ -222,10 +344,13 @@ impl Planner<'_, '_> {
         let frame = &step.frames[last];
         self.in_composite(frame, &args, |doc_block| {
             let Some(block) = composite_step_block(&doc_block, &step.name) else {
-                return Plan::Fail(format!(
-                    "step '{}' not found in composite '{}' at run time",
-                    step.name, frame.composite
-                ));
+                return Plan::Fail(
+                    format!(
+                        "step '{}' not found in composite '{}' at run time",
+                        step.name, frame.composite
+                    )
+                    .into(),
+                );
             };
             plan_from_block(self.pb, step, &block)
         })
@@ -248,7 +373,12 @@ impl Planner<'_, '_> {
         let decl = self
             .pb
             .composite(&frame.package, &frame.composite)
-            .ok_or_else(|| format!("composite '{}' declaration missing", frame.composite))?;
+            .ok_or_else(|| {
+                PlanError::from(format!(
+                    "composite '{}' declaration missing",
+                    frame.composite
+                ))
+            })?;
         let params = decl.params.clone();
 
         if k == 0 {
@@ -258,7 +388,9 @@ impl Planner<'_, '_> {
             let block = self
                 .step_blocks
                 .get(&(scope, frame.step.clone()))
-                .ok_or_else(|| format!("step '{}' not found at run time", frame.step))?;
+                .ok_or_else(|| {
+                    PlanError::from(format!("step '{}' not found at run time", frame.step))
+                })?;
             return invocation_args(block, &params);
         }
 
@@ -273,7 +405,9 @@ impl Planner<'_, '_> {
         let composite = outer_frame.composite.clone();
         self.in_composite(outer_frame, &outer, |doc_block| {
             let block = composite_step_block(&doc_block, &step_name).ok_or_else(|| {
-                format!("step '{step_name}' not found in composite '{composite}'")
+                PlanError::from(format!(
+                    "step '{step_name}' not found in composite '{composite}'"
+                ))
             })?;
             invocation_args(&block, &params)
         })
@@ -286,7 +420,7 @@ impl Planner<'_, '_> {
     fn in_composite<T>(
         &self,
         frame: &CompositeFrame,
-        args: &HashMap<String, DynValue>,
+        args: &ArgValues,
         f: impl FnOnce(Block<'_>) -> T,
     ) -> T
     where
@@ -295,38 +429,24 @@ impl Planner<'_, '_> {
         let Some((source, root)) = self.pb.composite_source(&frame.package) else {
             return T::from_error(format!("package '{}' not loaded", frame.package));
         };
-        let (filename, import) = if frame.package.is_empty() {
-            ("playbook.wcl".to_string(), crate::vocab::PLAYBOOK_IMPORT)
-        } else {
-            (
-                format!("pkgs/{}/package.wcl", frame.package),
-                crate::vocab::PACKAGE_IMPORT,
-            )
-        };
+        let (filename, import) = composite_document(&frame.package);
         let wcl_args: HashMap<String, Value> = args
+            .known
             .iter()
             .map(|(k, v)| (k.clone(), crate::convert::dyn_to_wcl(v)))
             .collect();
-        let doc = match self
-            .store
-            .open_composite(source, &filename, root, import, &wcl_args)
-        {
+        let doc = match self.store.open_composite(
+            source,
+            &filename,
+            root,
+            import,
+            &wcl_args,
+            &args.pending,
+        ) {
             Ok(d) => d,
             Err(e) => return T::from_error(format!("reopening {filename}: {}", e.message)),
         };
-        // Composites are declared inside the document's root block.
-        let root = if frame.package.is_empty() {
-            doc.block("playbook")
-        } else {
-            doc.block("package")
-        };
-        let found = root.and_then(|r| {
-            r.blocks().find(|b| {
-                b.kind() == "composite"
-                    && crate::model::label_string(b).as_deref() == Some(frame.composite.as_str())
-            })
-        });
-        let Some(block) = found else {
+        let Some(block) = find_composite(&doc, &frame.package, &frame.composite) else {
             return T::from_error(format!(
                 "composite '{}' not found in {filename} at run time",
                 frame.composite
@@ -334,6 +454,34 @@ impl Planner<'_, '_> {
         };
         f(block)
     }
+}
+
+/// The file that declares a package's composites, as diagnostics name it,
+/// and the vocabulary it opens with. An empty package is the playbook.
+pub(super) fn composite_document(package: &str) -> (String, &'static str) {
+    if package.is_empty() {
+        ("playbook.wcl".to_string(), crate::vocab::PLAYBOOK_IMPORT)
+    } else {
+        (
+            format!("pkgs/{package}/package.wcl"),
+            crate::vocab::PACKAGE_IMPORT,
+        )
+    }
+}
+
+/// A composite's block, which sits inside the document's root block.
+pub(super) fn find_composite<'a>(
+    doc: &'a Document,
+    package: &str,
+    name: &str,
+) -> Option<Block<'a>> {
+    let root = doc.block(if package.is_empty() {
+        "playbook"
+    } else {
+        "package"
+    })?;
+    root.blocks()
+        .find(|b| b.kind() == "composite" && crate::model::label_string(b).as_deref() == Some(name))
 }
 
 /// Lets `in_composite` report a failure in whichever shape its caller
@@ -344,13 +492,13 @@ trait FromPlanError {
 
 impl FromPlanError for Plan {
     fn from_error(message: String) -> Plan {
-        Plan::Fail(message)
+        Plan::Fail(message.into())
     }
 }
 
 impl FromPlanError for Args {
     fn from_error(message: String) -> Args {
-        Err(message)
+        Err(message.into())
     }
 }
 
@@ -363,16 +511,14 @@ fn composite_step_block<'a>(composite: &Block<'a>, name: &str) -> Option<Block<'
 }
 
 /// Evaluate one composite invocation's condition and properties into the
-/// argument map its body runs under.
+/// arguments its body runs under.
 fn invocation_args(block: &Block<'_>, params: &[ParamDecl]) -> Args {
     match eval_condition(block) {
         Ok(true) => {}
         Ok(false) => return Ok(None),
         Err(e) => return Err(e),
     }
-    let mut args = read_properties(block)?;
-    apply_param_defaults(&mut args, params).map_err(|errors| errors.join("; "))?;
-    Ok(Some(args))
+    Ok(Some(read_params(block, params)?))
 }
 
 /// The final step of the chain: condition, properties, declared defaults.
@@ -388,13 +534,10 @@ fn plan_from_block(pb: &Playbook, step: &Step, block: &Block<'_>) -> Plan {
     let Some(decl) = pb.resource(&step.package, &step.resource) else {
         return Plan::Fail("resource declaration missing".into());
     };
-    let mut params = match read_properties(block) {
-        Ok(p) => p,
+    let params = match read_params(block, &decl.params) {
+        Ok(p) => p.known,
         Err(e) => return Plan::Fail(e),
     };
-    if let Err(errors) = apply_param_defaults(&mut params, &decl.params) {
-        return Plan::Fail(errors.join("; "));
-    }
 
     // A step may tighten its resource's concurrency class, never loosen.
     let concurrency = step
@@ -416,13 +559,10 @@ fn plan_wait(pb: &Playbook, step: &Step, block: &Block<'_>) -> Plan {
     let Some(decl) = pb.probe(&step.package, &step.resource) else {
         return Plan::Fail("probe declaration missing".into());
     };
-    let mut params = match read_properties(block) {
-        Ok(p) => p,
+    let params = match read_params(block, &decl.params) {
+        Ok(p) => p.known,
         Err(e) => return Plan::Fail(e),
     };
-    if let Err(errors) = apply_param_defaults(&mut params, &decl.params) {
-        return Plan::Fail(errors.join("; "));
-    }
     let mut fields: HashMap<&str, DynValue> = HashMap::new();
     for f in block.fields() {
         let name = f.name();
@@ -436,9 +576,18 @@ fn plan_wait(pb: &Playbook, step: &Step, block: &Block<'_>) -> Plan {
             Ok(fv) => {
                 fields.insert(key, fv.value);
             }
-            Err(FieldValueError::Convert(e)) => return Plan::Fail(format!("'{key}': {e}")),
+            Err(FieldValueError::Convert(e)) => {
+                return Plan::Fail(format!("'{key}': {e}").into());
+            }
+            // Only while planning without facts, where the one question is
+            // whether the step fails: no policy can be judged yet.
+            Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e))
+                if vars::is_pending(&e) =>
+            {
+                return Plan::Skip(None);
+            }
             Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
-                return Plan::Fail(format!("'{key}': {e}"));
+                return Plan::Fail(PlanError::eval(&format!("'{key}'"), &e));
             }
         }
     }
@@ -452,29 +601,42 @@ fn plan_wait(pb: &Playbook, step: &Step, block: &Block<'_>) -> Plan {
             params: DynValue::Map(params),
             spec,
         },
-        Err(e) => Plan::Fail(e),
+        Err(e) => Plan::Fail(e.into()),
     }
 }
 
-fn read_properties(block: &Block<'_>) -> Result<HashMap<String, DynValue>, String> {
-    let mut params: HashMap<String, DynValue> = HashMap::new();
-    let Some(props) = block.blocks().find(|b| b.kind() == "properties") else {
-        return Ok(params);
-    };
-    for f in props.fields() {
-        match field_value_dyn(&f) {
-            Ok(fv) => {
-                params.insert(f.name().to_string(), fv.value);
-            }
-            Err(FieldValueError::Convert(e)) => {
-                return Err(format!("property '{}': {e}", f.name()));
-            }
-            Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
-                return Err(format!("property '{}': {e}", f.name()));
+/// Evaluate a `properties` block against the declarations it is written
+/// for: values, declared defaults, types. A value that is not known yet is
+/// kept apart and not checked.
+fn read_params(block: &Block<'_>, decls: &[ParamDecl]) -> Result<ArgValues, PlanError> {
+    let mut known: HashMap<String, DynValue> = HashMap::new();
+    let mut pending = BTreeSet::new();
+    if let Some(props) = block.blocks().find(|b| b.kind() == "properties") {
+        for f in props.fields() {
+            let what = || format!("property '{}'", f.name());
+            match field_value_dyn(&f) {
+                Ok(fv) => {
+                    known.insert(f.name().to_string(), fv.value);
+                }
+                Err(FieldValueError::Convert(e)) => {
+                    return Err(format!("{}: {e}", what()).into());
+                }
+                Err(FieldValueError::Unresolved(e) | FieldValueError::Eval(e)) => {
+                    if !vars::is_pending(&e) {
+                        return Err(PlanError::eval(&what(), &e));
+                    }
+                    pending.insert(f.name().to_string());
+                }
             }
         }
     }
-    Ok(params)
+    let checked: Vec<ParamDecl> = decls
+        .iter()
+        .filter(|d| !pending.contains(&d.name))
+        .cloned()
+        .collect();
+    apply_param_defaults(&mut known, &checked).map_err(|errors| errors.join("; "))?;
+    Ok(ArgValues { known, pending })
 }
 
 // ------------------------------------------------------------ scheduler
@@ -647,11 +809,14 @@ fn schedule(
                         });
                         progressed = true;
                     }
-                    Plan::Fail(msg) => {
+                    Plan::Fail(e) => {
                         dispatched[i] = true;
                         completed[i] = true;
-                        reports[i] =
-                            Some(quick_report(steps[i], StepStatus::Error, Some(msg.clone())));
+                        reports[i] = Some(quick_report(
+                            steps[i],
+                            StepStatus::Error,
+                            Some(e.message.clone()),
+                        ));
                         (opts.events)(Event::StepResolved {
                             idx: i,
                             name: steps[i].name.clone(),
@@ -1088,19 +1253,21 @@ fn call_apply(
     })
 }
 
-/// Evaluate a block's `condition` field; absent means true.
-fn eval_condition(block: &Block<'_>) -> Result<bool, String> {
+/// Evaluate a block's `condition` field; absent means true. So does one
+/// whose value is not known yet, because the step may turn out to run.
+fn eval_condition(block: &Block<'_>) -> Result<bool, PlanError> {
     let Some(f) = block.fields().find(|f| f.name() == "condition") else {
         return Ok(true);
     };
     match f.value() {
         Ok(Value::Bool(b)) => Ok(*b),
-        Ok(other) => Err(format!("condition must evaluate to a bool, got {other:?}")),
-        Err(e) => Err(format!("condition failed to evaluate: {e}")),
+        Ok(other) => Err(format!("condition must evaluate to a bool, got {other:?}").into()),
+        Err(e) if vars::is_pending(e) => Ok(true),
+        Err(e) => Err(PlanError::eval("condition failed to evaluate", e)),
     }
 }
 
-fn find_play_block<'a>(doc: &'a wcl_lang::Document, name: &str) -> Option<Block<'a>> {
+fn find_play_block<'a>(doc: &'a Document, name: &str) -> Option<Block<'a>> {
     let pb = doc.block("playbook")?;
     pb.blocks()
         .filter(|b| b.kind() == "play")
