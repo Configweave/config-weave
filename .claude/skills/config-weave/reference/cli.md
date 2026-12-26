@@ -303,9 +303,9 @@ This is the whole subcommand set.
 
 | Subcommand | Synopsis | Meaning |
 |---|---|---|
-| `add` | `pkg add <PACKAGE>` | Sync every registered repo, find the first (in registration order) whose packages root holds `<PACKAGE>/package.wcl`, copy it to `pkgs/<PACKAGE>`, record the repo's head commit. Other repos holding it are reported as shadowed. Copy skips `.git`, `node_modules`, `target`, `.vmlab` and every dot-directory. Fails when already recorded, when `pkgs/<PACKAGE>` exists but was not installed by `pkg add`, on an invalid name, or when no repo holds it. |
+| `add` | `pkg add <PACKAGE>` | Sync every registered repo, find the first (in registration order) whose packages root holds `<PACKAGE>/package.wcl`, copy it to `pkgs/<PACKAGE>`, record the repo's head commit. Other repos holding it are reported as shadowed. Copy skips `.git`, `node_modules`, `target`, `.vmlab` and every dot-directory; a symlink inside the repo is copied as what it points to, one that leaves the repo is an error. Fails when already recorded, when `pkgs/<PACKAGE>` exists but was not installed by `pkg add`, on an invalid name, or when no repo holds it. |
 | `remove` | `pkg remove <PACKAGE>` | Delete `pkgs/<PACKAGE>` and its `repo.wcl` entry (entry removed even if the directory is gone). Refuses a package not installed by `pkg add`. Repositories untouched. |
-| `update` | `pkg update [PACKAGE]` | Re-sync source repos, re-copy installed packages, record the new commit. No argument updates all. `PACKAGE` must already be recorded. `pkgs/<name>` is managed: local edits are lost when the source has moved. |
+| `update` | `pkg update [PACKAGE]` | Re-sync source repos, re-copy installed packages, record the new commit. No argument updates all. `PACKAGE` must already be recorded. `pkgs/<name>` is managed: local edits are lost when the source has moved. A package that cannot be updated keeps its old files and entry; the others are still updated, exit 2. |
 | `search` | `pkg search <TERM>` | Sync every repo and print packages whose name or description contains `TERM` (case-insensitive): repo, name, description, marked `[installed]` or `[installed from <repo>]`. |
 | `repo add` | `pkg repo add [--branch <BRANCH>] [--subdir <SUBDIR>] <NAME> <URL>` | Register a repo in `repo.wcl` and sync it into `.repo-cache/<NAME>` now. `NAME` must be a valid name. `URL` is anything `git clone` accepts. `--branch`: branch to track (remote default when unset). `--subdir`: subdirectory holding the package dirs (checkout root when unset). |
 | `repo remove` | `pkg repo remove <NAME>` | Unregister a repo. Packages installed from it stay. |
@@ -319,7 +319,7 @@ config-weave pkg --dir ./my-playbook add nginx
 installed 'nginx' from 'corp' @ 3f9c2a1
 ```
 
-Exit: 0 when the operation completed, including a `search` with no matches. 2 on any error: unknown package or repo, invalid name, `repo.wcl` failing its schema, a directory that could not be copied or removed, or a `git` command the operation needed. A repo that fails to sync during `add`, `update` or `search` is a warning when the operation can still complete.
+Exit: 0 when the operation completed, including a `search` with no matches. 2 on any error: unknown package or repo, invalid name, `repo.wcl` failing its schema, a directory that could not be copied or removed, a symlink that leaves the repo, or a `git` command the operation needed. A repo that fails to sync during `add`, `update` or `search` is a warning when the operation can still complete.
 
 ## secrets
 

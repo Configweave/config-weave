@@ -35,7 +35,14 @@ windows 0.6x.
   (ambient credentials → private repos work) and caches shallow clones
   under `{playbook}/.repo-cache/<repo>`. The file is regenerated from
   structs on every pkg command — hand edits to values survive, comments
-  do not.
+  do not. `pkg add` and `pkg update` copy into `pkgs/.weave-pkg-<name>`
+  and swap by rename, and `repo.wcl` is saved for each package: when the
+  copy or the save fails, the old files are put back. The staging folder
+  is beside the package so the rename stays on one filesystem, and
+  `load_packages` skips it, because a killed run can leave it behind. A
+  symlink in a package is resolved first: inside the checkout it is copied
+  as what it points to, outside it (or in `.git`, whose config can hold
+  credentials) the package is refused.
 - `var x = expr` (PRD sketch) became a `vars { x = expr }` block.
 - `params schema { version: string { … } }` (PRD sketch) became
   `param "version" { type = "string" … }` blocks; coarse types are
