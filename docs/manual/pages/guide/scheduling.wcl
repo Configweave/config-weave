@@ -58,6 +58,8 @@ PROSE
 
   p <<'PROSE'
 When a run halts, because a step errored without `--continue-on-error` or because a step reported Reboot Required in apply mode, every step that was never dispatched reports Not Run. Steps already in flight finish, because killing a half-finished installer is worse than waiting for it. Wait steps are the one exception: a halt cancels them at their next pause between probe attempts, and they report Not Run. A halted run still reports every step deterministically, so the output always accounts for the whole play.
+
+In apply mode a run can also stop before its first step. That happens when a step is certain to fail, for example because it reads a variable that does not exist. See [config-weave apply](cmd_apply).
 PROSE
 
   h2 "Concurrency classes"

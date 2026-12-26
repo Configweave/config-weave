@@ -117,6 +117,19 @@ windows 0.6x.
   injected through an `Environment` builtin (`__weave_var`), so any value
   shape round-trips without literal serialization. Conditions and
   properties evaluate lazily against that scope at run time.
+- `validate` finds unknown names by opening the documents as a run does,
+  with each gathered name bound to a `__weave_var` that fails with a known
+  text (`VarStore::without_facts`, `vars::is_pending`). WCL's own scoping
+  then decides what is unresolved. Evaluation stops at the first name
+  without a value, so an expression that stops there is also walked in the
+  syntax tree (`engine/names.rs`). The walk reports only a name that nothing
+  can bind. It treats every field, child kind and schema field of the
+  enclosing blocks as bound, so a typo that is also one of those names is
+  left to the planner. A missing *key* (`facts.versoin`) is not an unknown
+  name: only the gatherer knows its keys.
+- This check is a stage of `validate` alone. `check` and `apply` evaluate
+  only their own play, with the overrides that belong to it, so a name that
+  another play or a skipped step needs does not stop them.
 - WCL's block check flags unknown fields but not missing ones, so the
   loader enforces required fields (including the PRD's mandatory
   `description`s) from each block schema's `effective_fields()`.
@@ -334,6 +347,14 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
 - In **check** mode, RebootRequired is an ordinary report status and does
   not halt (check is report-only; halting would gain nothing). Error
   still halts unless `--continue-on-error`. Exit code 3 is apply-only.
+- In **apply** mode a plan that is certain to fail stops the run before the
+  first step, with exit 1 and a full report. Certain means: an unknown name,
+  or a step that also fails to plan with every gathered value left out. A
+  failure that depends on a fact does not stop the run, because the fact can
+  be missing until an earlier step installs what it describes. The next run
+  then plans the step, and refusing to start would keep the earlier step
+  from ever running. `--continue-on-error` runs the other steps, as it does
+  for every error. `check` changes nothing and reports as before.
 - In apply mode a dependency that errored or did not run blocks its
   dependents (`not run` with a message); a *skipped* dependency does not —
   `requires` is ordering, not a success demand.
@@ -352,7 +373,12 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   only a count: a parse or eval diagnostic renders the source line, which
   is the secret.
 - `--var KEY=VALUE` parses VALUE as a WCL expression when possible
-  (`--var count=3` is an int), falling back to a plain string.
+  (`--var count=3` is an int), falling back to a plain string. A KEY that
+  is neither in `vars` nor a `gather` label gives a warning, not an error:
+  the value still binds, and a playbook may read a name it does not declare.
+  With `--events-ndjson` the warning is a `warning` event, so that stderr
+  stays one JSON object per line. The names of a var file are not checked,
+  because one file can serve several playbooks.
 - Gather params must evaluate before variables resolve, so they may
   reference `--var`/`--var-file` overrides but not gatherer results or
   declared vars that depend on them.

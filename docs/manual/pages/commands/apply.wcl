@@ -39,9 +39,17 @@ SRC
     rows:
       | "Option" | "Value" | "Meaning" |
       | "`--events-ndjson`" | "" | "Stream one JSON event per line to stderr: run and gather lifecycle plus per-step phase progress. Replaces the live progress line. Stdout still carries the final report, so combine with `--json` for a fully machine-readable run." |
-      | "`--continue-on-error`" | "" | "Keep dispatching steps after an Error instead of halting once in-flight steps finish. Without it, a halt cancels wait steps at their next pause between probe attempts." |
+      | "`--continue-on-error`" | "" | "Keep dispatching steps after an Error instead of halting once in-flight steps finish. Without it, a halt cancels wait steps at their next pause between probe attempts, and a step that is certain to fail stops the run before the first step." |
       | "`--jobs`" | "`N`" | "Worker pool size. Wait steps run outside the pool and do not count against it. See [Scheduling and concurrency](guide_scheduling)." |
   }
+
+  h2 "Before the first step"
+
+  p <<'PROSE'
+`apply` evaluates every condition and property of the play before it starts a step. When a step is certain to fail, for example because it reads a variable that does not exist, the run stops there and changes nothing. The report shows each step that cannot be planned as Error and the others as Not Run, and the exit status is 1.
+
+A failure that depends on a gathered value does not stop the run. A gatherer can report a value only after an earlier step has installed what it describes, so the earlier steps run, the step reports Error when it is reached, and the next `apply` picks up the new value.
+PROSE
 
   h2 "Events"
 
@@ -50,6 +58,7 @@ SRC
   table {
     rows:
       | "Event" | "Fields" | "When" |
+      | "`warning`" | "`message`" | "Before `run_started`, once for each `--var` that the playbook does not declare." |
       | "`run_started`" | "`play`, `mode`, `steps` (each with `name`, `resource`, `container_path`)" | "Once, before the gatherer phase." |
       | "`gather_started`" | "`unique`, the number of distinct gatherer invocations" | "Before the gatherers run." |
       | "`gather_finished`" | "" | "After the gatherers run." |
@@ -98,7 +107,7 @@ SRC
   h2 "Exit status"
 
   p <<'PROSE'
-0 when every step is Configured, Already Configured or Skipped. 1 when any step ended in Error, including a step whose apply succeeded but whose re-check disagreed, and a wait step that timed out. 2 when validation failed, a variable or password could not be resolved, the play does not exist, or a gatherer failed. A gatherer failure prints `gather phase failed with N error(s)` on stderr and runs no step. 3 when a step returned RebootRequired and no step errored: the play halted, and running `apply` again after the reboot resumes it.
+0 when every step is Configured, Already Configured or Skipped. 1 when any step ended in Error, including a step whose apply succeeded but whose re-check disagreed, a wait step that timed out, and a play that did not start because a step is certain to fail. 2 when validation failed, a variable or password could not be resolved, the play does not exist, or a gatherer failed. A gatherer failure prints `gather phase failed with N error(s)` on stderr and runs no step. 3 when a step returned RebootRequired and no step errored: the play halted, and running `apply` again after the reboot resumes it.
 PROSE
 
   p <<'PROSE'
