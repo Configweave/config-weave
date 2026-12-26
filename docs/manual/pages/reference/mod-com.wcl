@@ -49,7 +49,9 @@ SRC
 
   p <<'PROSE'
 Runs a WQL query against `root\cimv2` and returns a list of maps, one map
-per result row, keyed by property name.
+per result row, keyed by property name. A query that matches nothing returns
+an empty list. A query that WMI rejects, or that fails while the rows are
+read, returns an error and never a partial list.
 PROSE
 
   h2 "ComObject"
@@ -71,7 +73,7 @@ SRC
       | "`set`" | "`(name: string, value: Value) -> Result[unit, string]`" | "write a property" |
       | "`call`" | "`(name: string, args: List[Value]) -> Result[Value, string]`" | "invoke a method" |
       | "`call_object`" | "`(name: string, args: List[Value]) -> Result[ComObject, string]`" | "invoke a method that returns an object" |
-      | "`items`" | "`() -> Result[List[ComObject], string]`" | "enumerate a collection" |
+      | "`items`" | "`() -> Result[List[ComObject], string]`" | "enumerate a collection; a failure partway is an error" |
   }
 
   code rust {

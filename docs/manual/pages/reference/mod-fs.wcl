@@ -41,7 +41,7 @@ SRC
   }
 
   p <<'PROSE'
-The same as `read` and `read_bytes`, with the options `write_with` takes:
+The same as `read` and `read_bytes`, with options:
 `Value::Null` for the defaults, or `{follow_symlinks: bool}`. An unknown key
 returns `Err`. With `follow_symlinks` set to `false`, a path whose final
 component is a symlink returns
@@ -63,6 +63,25 @@ SRC
 
   p "`write` and `write_bytes` replace the file's contents. `append` adds text to the end of the file and creates the file when it is absent."
 
+  p "`write_bytes` returns `Err` for a value outside 0 to 255 and leaves the file unchanged."
+
+  p <<'PROSE'
+On Unix `write` and `write_bytes` replace the file in one step: they write a
+temporary file in the same directory and rename it over the target. A crash or
+a full disk leaves the old contents, never a part of the new ones. A crash
+can also leave a `.weave-*` temporary file beside the target. An existing
+file keeps its owner, its mode and, on Linux, its extended attributes (ACLs,
+the SELinux label). `append` is not atomic.
+PROSE
+
+  p <<'PROSE'
+The file is written directly, and thus not atomically, where a rename does not
+work or would change more than the contents: the target is a bind mount (a
+single file mounted into a container), a device or a file with other hard
+links, the directory accepts no new file, or the owner or an attribute cannot
+be kept. On Windows every write is direct.
+PROSE
+
   p "`write`, `write_bytes` and `append` follow a final symlink: they change the file the link points to."
 
   h2 "write_with and write_bytes_with"
@@ -76,7 +95,7 @@ SRC
 
   p <<'PROSE'
 The same as `write` and `write_bytes`, with options. `opts` is `Value::Null`
-for the defaults or a map with the key below. An unknown key returns `Err`.
+for the defaults or a map with the keys below. An unknown key returns `Err`.
 With `Value::Null` each call behaves exactly like `write` or `write_bytes`.
 PROSE
 
@@ -84,6 +103,21 @@ PROSE
     rows:
       | "Key" | "Type" | "Default" | "Meaning" |
       | "`follow_symlinks`" | "bool" | "`true`" | "`false` refuses a final symlink with `Err` instead of writing through it" |
+      | "`mode`" | "int or string" | "from the umask" | "Unix permission bits of a file that the call creates, as `chmod` takes them. An existing file keeps its mode" |
+  }
+
+  p <<'PROSE'
+Use `mode` for a file that holds a secret: the file never exists with wider
+permissions, as it would between a `write` and a `chmod`. The umask does not
+narrow the mode. To change the mode of a file that exists, call `chmod`. On
+Windows a map with `mode` returns `Err`.
+PROSE
+
+  code rust {
+    source = <<'SRC'
+let private = Value::Map(#{"mode": Value::String("0600")})
+fs::write_with("/etc/app/token", token, private)?
+SRC
   }
 
   p <<'PROSE'

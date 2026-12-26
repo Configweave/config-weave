@@ -16,6 +16,66 @@ use crate::comdispatch::{self, ComValue};
 #[cfg(not(windows))]
 const NOT_WINDOWS: &str = "the 'com' module is only available on Windows";
 
+/// How a COM enumeration goes on: plain Rust with no Windows calls, so it
+/// compiles and is unit-tested on every platform. Only `comdispatch` uses it.
+pub(crate) mod enumeration {
+    #![cfg_attr(not(windows), allow(dead_code))]
+
+    /// What one `IEnumVARIANT::Next` call for a single item means.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(crate) enum Next {
+        /// It returned an item.
+        Item,
+        /// The collection has no more items.
+        Done,
+        /// The call failed, so the items read so far are not the whole
+        /// collection. WMI reports a bad query here, at the first call.
+        Fail,
+    }
+
+    /// `hr` is the HRESULT of the call (negative: a failure) and `fetched`
+    /// the number of items it returned. The end is `fetched == 0`, which
+    /// comes with S_FALSE: an item that came with S_FALSE is still an item.
+    pub(crate) fn classify(hr: i32, fetched: u32) -> Next {
+        if hr < 0 {
+            Next::Fail
+        } else if fetched == 0 {
+            Next::Done
+        } else {
+            Next::Item
+        }
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        const S_OK: i32 = 0;
+        const S_FALSE: i32 = 1;
+        const WBEM_E_INVALID_QUERY: i32 = 0x8004_1017_u32 as i32;
+        const RPC_E_DISCONNECTED: i32 = 0x8001_0108_u32 as i32;
+
+        #[test]
+        fn a_failed_call_is_an_error_and_not_the_end() {
+            assert_eq!(classify(WBEM_E_INVALID_QUERY, 0), Next::Fail);
+            assert_eq!(classify(RPC_E_DISCONNECTED, 0), Next::Fail);
+            assert_eq!(classify(RPC_E_DISCONNECTED, 1), Next::Fail);
+        }
+
+        #[test]
+        fn a_successful_call_without_an_item_is_the_end() {
+            assert_eq!(classify(S_FALSE, 0), Next::Done);
+            assert_eq!(classify(S_OK, 0), Next::Done);
+        }
+
+        #[test]
+        fn a_successful_call_with_an_item_goes_on() {
+            assert_eq!(classify(S_OK, 1), Next::Item);
+            assert_eq!(classify(S_FALSE, 1), Next::Item);
+        }
+    }
+}
+
 /// A late-bound COM object handle. Opaque: scripts only see its methods.
 #[derive(Script)]
 #[script(opaque)]

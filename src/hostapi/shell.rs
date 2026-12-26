@@ -618,6 +618,7 @@ mod tests {
         assert_eq!(out.stderr, "err \u{FFFD} tail\n");
     }
 
+    #[cfg(unix)]
     fn timeout_opts(v: DynValue) -> Opts {
         parse_opts(&DynValue::Map(
             [("timeout".to_string(), v)].into_iter().collect(),
