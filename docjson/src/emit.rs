@@ -796,7 +796,7 @@ package \"net\" {
         assert_eq!(back, doc);
 
         let once = render_package(source, &doc).unwrap();
-        assert!(once.contains("# Polls a URL."), "{once}");
+        assert!(once.contains("// Polls a URL."), "{once}");
         assert!(once.contains("probe \"http_ok\""), "{once}");
         assert!(once.contains("wait_for = \"http_ok\""), "{once}");
         assert!(once.contains("interval = 5s"), "{once}");
@@ -864,7 +864,7 @@ playbook \"demo\" {
         assert_eq!(wait.wait.fail_on_error, None);
 
         let once = render_playbook(source, &doc).unwrap();
-        assert!(once.contains("# Checks the database."), "{once}");
+        assert!(once.contains("// Checks the database."), "{once}");
         assert!(once.contains("probe \"db_up\""), "{once}");
         assert!(once.contains("wait_for = \"db_up\""), "{once}");
         assert!(once.contains("timeout = vars.patience"), "{once}");
@@ -936,9 +936,9 @@ playbook \"demo\" {
 ";
         let doc = extract_playbook(&parse_for_edit(source, "t").unwrap()).unwrap();
         let out = render_playbook(source, &doc).unwrap();
-        assert!(out.contains("# The header comment."), "{out}");
-        assert!(out.contains("# Explains the play."), "{out}");
-        assert!(out.contains("# Explains the step."), "{out}");
+        assert!(out.contains("// The header comment."), "{out}");
+        assert!(out.contains("// Explains the play."), "{out}");
+        assert!(out.contains("// Explains the step."), "{out}");
     }
 
     #[test]
@@ -979,7 +979,7 @@ playbook \"demo\" {
         let one_pos = out.find("step \"one\"").expect("step one present");
         assert!(renamed_pos < one_pos, "reorder applied:\n{out}");
         // The comment travels with its (renamed) block.
-        let comment_pos = out.find("# Second step's comment.").unwrap();
+        let comment_pos = out.find("// Second step's comment.").unwrap();
         assert!(comment_pos < renamed_pos && out[comment_pos..renamed_pos].len() < 40);
     }
 

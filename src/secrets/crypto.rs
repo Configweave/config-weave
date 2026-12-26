@@ -194,6 +194,30 @@ mod tests {
         assert_eq!(open(&key, &blob).unwrap(), secret);
     }
 
+    /// Blobs that the v0.12.7-alpha release wrote. A playbook in a repo keeps
+    /// its blobs for years, so a crypto dependency bump must still open them.
+    #[test]
+    fn opens_blobs_of_an_older_release() {
+        let mut cache = KeyCache::new();
+        for (blob, want) in [
+            (
+                "CWENC1.Ls2pwxgFSmuk590IkzxY_A.33xRnC9aWUy58Tkw2_C1RZDl6x3xQCow.\
+                 Nj4hcKiHkTpUQCMz97e_2idI4HehSSq4cR9-rLliHXCuPA",
+                "old-version s3kr1t",
+            ),
+            (
+                "CWENC1.Ls2pwxgFSmuk590IkzxY_A.7KcltEpFM-ZAKf87RC3MrB2PMdG4LxSs.\
+                 HA5Jg5ijgZLq-7xjrDl0YGen05Hu9IqtJDYcy9v8Kf8Ylw",
+                "líne one\nline two",
+            ),
+        ] {
+            let key = cache
+                .key("old-password", &blob_salt(blob).unwrap())
+                .unwrap();
+            assert_eq!(open(&key, blob).unwrap(), want);
+        }
+    }
+
     #[test]
     fn wrong_password_is_an_error_not_a_panic() {
         let salt = random_salt().unwrap();

@@ -24,7 +24,7 @@ jobs:
       contents: read
       deployments: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install wcl CLI
         # Pinned to an exact pre-release (CFW-37, CFW-39). Unpinned `--pre` installs
@@ -40,7 +40,7 @@ jobs:
         run: wcl wdoc build docs/main.wcl --out docs/_site
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

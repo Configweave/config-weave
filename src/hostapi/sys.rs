@@ -15,6 +15,14 @@ const fn family() -> &'static str {
     }
 }
 
+/// One memory figure in bytes; 0 on a platform sysinfo does not support.
+fn memory(read: fn(&sysinfo::System) -> u64) -> i64 {
+    sysinfo::System::new().map_or(0, |mut s| {
+        s.refresh_memory();
+        read(&s) as i64
+    })
+}
+
 pub fn module() -> Module {
     let mut m = Module::new("sys");
     m.doc("Operating system and hardware facts");
@@ -23,7 +31,7 @@ pub fn module() -> Module {
     m.fn_("family", || -> String { family().to_string() });
     m.doc_next("OS name (distribution name on Linux)");
     m.fn_("os_name", || -> String {
-        sysinfo::System::name().unwrap_or_else(|| std::env::consts::OS.to_string())
+        sysinfo::System::name().unwrap_or_else(|_| std::env::consts::OS.to_string())
     });
     m.doc_next("OS version string");
     m.fn_("os_version", || -> String {
@@ -43,15 +51,11 @@ pub fn module() -> Module {
     });
     m.doc_next("Total physical memory in bytes");
     m.fn_("total_memory", || -> i64 {
-        let mut s = sysinfo::System::new();
-        s.refresh_memory();
-        s.total_memory() as i64
+        memory(sysinfo::System::total_memory)
     });
     m.doc_next("Available memory in bytes");
     m.fn_("available_memory", || -> i64 {
-        let mut s = sysinfo::System::new();
-        s.refresh_memory();
-        s.available_memory() as i64
+        memory(sysinfo::System::available_memory)
     });
     m
 }
