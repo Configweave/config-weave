@@ -1332,7 +1332,11 @@ fn rewrite_both(dir: &Path, action: &str) {
         ("CONFIG_WEAVE_PASSWORD", PW),
         ("CONFIG_WEAVE_NEW_PASSWORD", PW2),
     ];
-    let env = if action == "rekey" { &env[..] } else { &env[..1] };
+    let env = if action == "rekey" {
+        &env[..]
+    } else {
+        &env[..1]
+    };
     let (code, stdout, stderr) = secrets_cmd(dir, action, env);
     assert_eq!(code, 0, "{action}: {stdout}{stderr}");
 }

@@ -87,8 +87,7 @@ pub fn write_all(files: &[Rewrite]) -> Result<(), Diag> {
         };
         let mut diag = cannot_write(file.path, e.error);
         for done in &files[..i] {
-            let restored =
-                stage(done.path, done.old).and_then(|tmp| Ok(tmp.persist(done.path)?));
+            let restored = stage(done.path, done.old).and_then(|tmp| Ok(tmp.persist(done.path)?));
             if let Err(e) = restored {
                 diag.message.push_str(&format!(
                     "; {} was already rewritten and could not be put back: {e}",
