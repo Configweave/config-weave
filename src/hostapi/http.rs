@@ -19,6 +19,8 @@ pub struct HttpResponse {
 struct Opts {
     headers: Vec<(String, String)>,
     timeout: Option<Duration>,
+    /// Download only. Each transport read gets a fresh allowance.
+    idle_timeout: Option<Duration>,
     follow_redirects: bool,
     /// `download` only: extra attempts after the first.
     retries: u32,
@@ -28,13 +30,22 @@ struct Opts {
     sha256: Option<String>,
 }
 
+const DEFAULT_TIMEOUT: Duration = Duration::from_secs(60);
 const REQUEST_KEYS: &str = "headers, timeout, redirects";
-const DOWNLOAD_KEYS: &str = "headers, timeout, redirects, retries, size, sha256";
+const DOWNLOAD_KEYS: &str = "headers, timeout, redirects, idle_timeout, retries, size, sha256";
+
+fn parse_timeout(key: &str, value: &DynValue) -> Result<Duration, String> {
+    super::timeout_secs(value).ok_or_else(|| {
+        format!("http option '{key}' must be a non-negative number of seconds, got {value:?}")
+    })
+}
 
 /// Parse an options map. `download` admits the download-only keys
-/// (`retries`, `size`, `sha256`); `get`/`post` reject them as unknown.
+/// (`idle_timeout`, `retries`, `size`, `sha256`); `get`/`post` reject them as unknown.
 fn parse_opts(opts: &DynValue, download: bool) -> Result<Opts, String> {
     let mut out = Opts {
+        timeout: (!download).then_some(DEFAULT_TIMEOUT),
+        idle_timeout: download.then_some(DEFAULT_TIMEOUT),
         follow_redirects: true,
         ..Opts::default()
     };
@@ -55,13 +66,9 @@ fn parse_opts(opts: &DynValue, download: bool) -> Result<Opts, String> {
                             }
                         }
                     }
-                    ("timeout", v) => {
-                        out.timeout = Some(super::timeout_secs(v).ok_or_else(|| {
-                            format!(
-                                "http option 'timeout' must be a non-negative number of \
-                                 seconds, got {v:?}"
-                            )
-                        })?);
+                    ("timeout", v) => out.timeout = Some(parse_timeout(k, v)?),
+                    ("idle_timeout", v) if download => {
+                        out.idle_timeout = Some(parse_timeout(k, v)?);
                     }
                     ("redirects", DynValue::Bool(b)) => out.follow_redirects = *b,
                     ("retries", v) if download => {
@@ -125,13 +132,17 @@ fn agent(opts: &Opts, download: bool) -> ureq::Agent {
         .max_redirects(if opts.follow_redirects { 10 } else { 0 });
     // ureq adds the timeout to the clock, which panics when it is too large.
     // A deadline that far away is never reached: leave the timeout off.
-    if let Some(t) = opts.timeout
-        && std::time::Instant::now().checked_add(t).is_some()
-    {
-        config = config.timeout_global(Some(t));
-    }
+    let fits = |t: &Duration| std::time::Instant::now().checked_add(*t).is_some();
+    config = config.timeout_global(opts.timeout.filter(fits));
     if download {
+        // Bound setup too, before the first body read. A total body timeout
+        // would interrupt large transfers even while bytes keep arriving.
+        let idle = opts.idle_timeout.filter(fits);
         config = config
+            .timeout_resolve(idle)
+            .timeout_connect(idle)
+            .timeout_per_write(idle)
+            .timeout_per_read(idle)
             .http_status_as_error(false)
             .accept_encoding("identity");
     }
@@ -430,7 +441,7 @@ pub fn module() -> Module {
     let mut m = Module::new("http");
     m.doc("HTTP client (capability: network access). rustls, no system TLS");
 
-    m.doc_next("GET a URL. opts: headers (map), timeout (secs), redirects (bool)");
+    m.doc_next("GET a URL. opts: headers (map), timeout (seconds, default 60), redirects (bool)");
     m.fn_(
         "get",
         |url: &str, opts: DynValue| -> Result<HttpResponse, String> {
@@ -453,7 +464,9 @@ pub fn module() -> Module {
     m.doc_next(
         "Download a URL to a file; returns the byte count. Writes <dest>.part and renames it \
          onto dest only when complete, so a failure never leaves a partial dest. Any non-2xx \
-         status is an Err. opts as for get, plus (download only; get/post reject them): \
+         status is an Err. opts as for get, but timeout caps one attempt (no total by default). \
+         Download only: idle_timeout (seconds per network read, write, DNS lookup or connection \
+         setup, default 60), \
          retries (int, default 0; extra attempts after transport errors, 5xx, 429 or a short \
          body, backoff 1s doubling to 30s, resuming with Range when the server allows), \
          size (int, expected byte count), sha256 (hex, expected digest; a mismatch is not retried)",
@@ -620,7 +633,10 @@ mod tests {
     }
 
     fn short_idle_limit() -> Opts {
-        let value = DynValue::Map(HashMap::from([("idle_timeout".into(), DynValue::Float(0.5))]));
+        let value = DynValue::Map(HashMap::from([(
+            "idle_timeout".into(),
+            DynValue::Float(0.5),
+        )]));
         assert!(parse_opts(&value, false).is_err());
         parse_opts(&value, true).unwrap()
     }
@@ -637,7 +653,10 @@ mod tests {
             let dir = tempfile::tempdir().unwrap();
             let dest = dir.path().join("out.bin");
             let err = fetch(&server, &dest, &short_idle_limit()).unwrap_err();
-            assert!(err.contains("timeout") || err.contains("timed out"), "{err}");
+            assert!(
+                err.contains("timeout") || err.contains("timed out"),
+                "{err}"
+            );
             if send_headers {
                 assert!(err.contains("body ended at 1 of 2 bytes"), "{err}");
             }
@@ -973,7 +992,7 @@ mod tests {
             .unwrap();
         assert_eq!(
             err,
-            "unknown http option 'bogus' (expected headers, timeout, redirects, retries, size, sha256)"
+            "unknown http option 'bogus' (expected headers, timeout, redirects, idle_timeout, retries, size, sha256)"
         );
         // The download-only keys are unknown to get/post.
         let err = parse_opts(&map("retries", DynValue::Int(1)), false)
