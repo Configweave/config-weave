@@ -421,12 +421,22 @@ fn main() -> ExitCode {
 
 /// Load + full validation; returns the playbook only when clean.
 fn load_validated(dir: &std::path::Path) -> Result<model::Playbook, Vec<Diag>> {
+    load_validated_with(dir, |_| Vec::new())
+}
+
+/// [`load_validated`] with a further stage, whose findings are reported
+/// together with the others.
+fn load_validated_with(
+    dir: &std::path::Path,
+    stage: impl FnOnce(&model::Playbook) -> Vec<Diag>,
+) -> Result<model::Playbook, Vec<Diag>> {
     let loaded: model::Loaded = model::load(dir);
     let mut diags = loaded.diags;
     let Some(pb) = loaded.playbook else {
         return Err(diags);
     };
     diags.extend(engine::validate(&pb));
+    diags.extend(stage(&pb));
     if diags.is_empty() { Ok(pb) } else { Err(diags) }
 }
 
@@ -455,8 +465,52 @@ macro_rules! load_or_exit {
     };
 }
 
+/// Full validation, plus the names that only a run would read. The command
+/// line's overrides count as known names.
+fn validate_all(cli: &Cli, dir: &std::path::Path) -> Result<model::Playbook, Vec<Diag>> {
+    let store = override_store(cli)?;
+    load_validated_with(dir, |pb| {
+        for message in undeclared_vars(cli, pb) {
+            warn(&message, false);
+        }
+        engine::names::check(pb, &store)
+    })
+}
+
+/// One message for each `--var` whose name the playbook does not declare.
+/// Not an error: an expression may use the name without a declaration.
+fn undeclared_vars(cli: &Cli, pb: &model::Playbook) -> Vec<String> {
+    let mut seen = std::collections::HashSet::new();
+    cli.vars
+        .iter()
+        .filter_map(|flag| engine::vars::parse_var_flag(flag).ok())
+        .map(|(name, _)| name)
+        .filter(|name| {
+            !pb.vars.iter().any(|v| &v.name == name) && !pb.gathers.iter().any(|g| &g.name == name)
+        })
+        .filter(|name| seen.insert(name.clone()))
+        .map(|name| {
+            format!(
+                "--var {name}: the playbook declares no variable '{name}', in `vars` or as a \
+                 `gather`"
+            )
+        })
+        .collect()
+}
+
+/// Print a warning on stderr, as an event when stderr carries the event
+/// stream, and write it to the log file.
+fn warn(message: &str, events_ndjson: bool) {
+    tracing::warn!("{message}");
+    if events_ndjson {
+        report::ndjson_warning(message);
+    } else {
+        eprintln!("warning: {message}");
+    }
+}
+
 fn cmd_validate(cli: &Cli, dir: &std::path::Path) -> u8 {
-    match load_validated(dir) {
+    match validate_all(cli, dir) {
         Ok(pb) => {
             let steps: usize = pb.plays.iter().map(|p| p.steps().len()).sum();
             if cli.json {
@@ -585,6 +639,9 @@ fn cmd_run(cli: &Cli, dir: &std::path::Path, play: &str, mode: Mode, events_ndjs
     let pb = load_or_exit!(load_validated(dir));
     let store = load_or_exit!(override_store(cli));
     let store = load_or_exit!(unlock(cli, &pb, store));
+    for message in undeclared_vars(cli, &pb) {
+        warn(&message, events_ndjson);
+    }
     let mode_out = report::select_mode(cli.json, cli.no_color);
     // NDJSON and the rich progress line both write stderr; the event
     // stream wins (same exclusivity as `test --events-ndjson`).

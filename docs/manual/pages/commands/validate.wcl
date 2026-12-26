@@ -11,7 +11,7 @@ page cmd_validate {
   }
 
   p <<'PROSE'
-`validate` runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of every `check`, `apply`, `test` and `docs` invocation, so a playbook that passes `validate` will not fail those commands before execution starts. Validation is platform independent: a playbook validates identically on Linux and Windows.
+`validate` runs the whole validation pipeline and executes nothing. The same pipeline runs implicitly at the start of every `check`, `apply`, `test` and `docs` invocation, except for the last stage, which only `validate` has. A playbook that passes `validate` will not fail those commands before execution starts. Validation is platform independent: a playbook validates identically on Linux and Windows.
 PROSE
 
   h2 "Synopsis"
@@ -32,7 +32,7 @@ SRC
 
   h2 "Options"
 
-  p "All [global options](cmd_root) apply. `--json` switches the summary to a JSON object with `ok`, `playbook`, `version`, `packages`, `plays`, `steps` and a `diags` list. The variable and password options are accepted but not consulted."
+  p "All [global options](cmd_root) apply. `--json` switches the summary to a JSON object with `ok`, `playbook`, `version`, `packages`, `plays`, `steps` and a `diags` list. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables, so pass the flags that the run will get. A `--var` whose name the playbook does not declare gives a warning. The password options are accepted but not consulted."
 
   h2 "Pipeline stages"
 
@@ -45,6 +45,7 @@ SRC
     li "Schema validation: each step's `properties` and each gatherer invocation's `params` are checked against the declared schema. An unknown key, a missing required key or a coarse type mismatch is an error."
     li "Build the step DAG for every play, expanding composites, and reject cycles and unknown `requires` targets."
     li "Compile every wscript script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The wscript type checker enforces the entry-point signatures and catches misuse of a host module."
+    li "Find unknown names in the `vars` block, gather `params`, conditions, properties, wait fields and composite bodies. A name is known when a `gather`, a `vars` entry, a `let` or a command-line override binds it. In a composite body only its arguments are known. The keys of a gathered value are not checked, because only the gatherer knows them."
   }
 
   p "See [Playbooks, plays and steps](guide_playbooks) for the structure the checks enforce and [Script entry points](ref_scripts) for the signatures stage 5 requires."
@@ -65,6 +66,16 @@ SRC
 config-weave validate ./my-playbook
 error: step 'nginx_conf' in play 'web': unknown property 'contents' (did you mean 'content'?)
 validation failed with 1 error
+SRC
+  }
+
+  p "An unknown name is reported where it is written."
+
+  code console {
+    source = <<'SRC'
+config-weave validate ./my-playbook
+  × unknown name 'hostnmae' in property 'content' of step 'motd'; declare it in
+  │ `vars`, or supply it with --var
 SRC
   }
 

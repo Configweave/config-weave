@@ -474,7 +474,7 @@ one for the same name. The engine binds all of them into one flat scope.
 | gatherer result | second | Bound under the gather label. |
 | `--var-file file.wcl` | third | A flat `name = value` file. Each expression evaluates standalone and cannot reference other variables. Names must be identifiers. |
 | `--secret-var-file file.wcl` | third | The same as `--var-file`, but every string and number in it is scrubbed from all output, like a decrypted `secret()`. A name in both files is an error. Load errors are withheld, because they would quote values. Map literals are written `{ key: value }`. |
-| `--var KEY=VALUE` | highest | Repeatable. KEY must be an identifier. VALUE parses as a WCL expression when it can (`count=3` is an int, `debug=true` a bool); otherwise it is a plain string. A flag without `=` is an error. |
+| `--var KEY=VALUE` | highest | Repeatable. KEY must be an identifier. VALUE parses as a WCL expression when it can (`count=3` is an int, `debug=true` a bool); otherwise it is a plain string. A flag without `=` is an error; a KEY that the playbook does not declare is a warning. |
 
 ```console
 config-weave apply ./my-playbook baseline --var-file ./site.wcl --var count=3
@@ -485,7 +485,11 @@ Evaluation order:
    overrides, not gatherer results or any variable that depends on them.
 2. All gathers run concurrently. Any failure aborts before the first step.
 3. Conditions and properties evaluate lazily at run time against the full
-   scope. A var no step references is never evaluated.
+   scope. A run never evaluates a var no step references.
+
+`validate` reports every name that nothing binds, in all plays, unused vars and
+composite bodies. Pass it the same `--var` / `--var-file` flags as the run. It
+does not check the keys of a gathered value.
 
 ## Secrets
 

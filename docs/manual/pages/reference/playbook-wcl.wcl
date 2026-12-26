@@ -364,8 +364,8 @@ SRC
       | "gatherer result" | "second" | "Bound under the gather label. All gathers run concurrently before steps." |
       | "`--var-file file.wcl`" | "third" | "A flat `name = value` file. Each expression evaluates standalone and cannot reference other variables." |
       | "`--secret-var-file file.wcl`" | "third" | "The same as `--var-file`, but every value is scrubbed from output. A name may not appear in both files." |
-      | "`--var KEY=VALUE`" | "highest" | "Repeatable. VALUE parses as a WCL expression when it can, so `--var count=3` is an int; otherwise it is a plain string." |
+      | "`--var KEY=VALUE`" | "highest" | "Repeatable. VALUE parses as a WCL expression when it can, so `--var count=3` is an int; otherwise it is a plain string. A KEY that the playbook does not declare gives a warning." |
   }
 
-  p "Gather `params` evaluate before variables resolve. They may reference `--var` and `--var-file` overrides, but not gatherer results or any variable that depends on them. Conditions and properties evaluate lazily at run time against the full scope. See [Variables and secrets](guide_variables) for the model behind these rules."
+  p "Gather `params` evaluate before variables resolve. They may reference `--var` and `--var-file` overrides, but not gatherer results or any variable that depends on them. Conditions and properties evaluate lazily at run time against the full scope. `validate` reports a name that nothing binds. See [Variables and secrets](guide_variables) for the model behind these rules."
 }

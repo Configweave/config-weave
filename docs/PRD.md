@@ -278,6 +278,8 @@ com::wmi_query("SELECT * FROM Win32_Service")      -> Value       # sugar over t
 4. Build the step DAG per play; reject cycles.
 5. **Compile every wscript script** in the playbook (resources, gatherers, lib files) against the full host `Context`. Wscript's type checker enforces entry-point signatures and catches any misuse of the host API. Any compile/type error → exit 2 with wscript's diagnostics.
 
+6. **Unknown names, in `config-weave validate` only.** A name that nothing binds, in a variable, a gather param, a condition, a property or a composite body, is an error. Gathered values are not known here, so a name counts as known when a `gather`, a `vars` entry or a command-line override declares it. A `check` or `apply` does not run this stage: it reads the names of its own play with the real values (§9).
+
 Validation is platform-independent (per the full-registration rule in §7): a playbook validates identically on Linux and Windows.
 
 ---
@@ -289,7 +291,8 @@ Validation is platform-independent (per the full-registration rule in §7): a pl
 1. Validate (§8, all of it).
 2. **Gatherer phase.** Collect the play's gatherer invocations. All invocations are independent by definition (no gatherer sees another's output), so run them **concurrently**. Deduplicate by `(gatherer, canonicalised params)` — identical invocations into different variables share one execution; results are cached for the life of the run. Any gatherer failure aborts before step execution (downstream conditions and properties can't be trusted with holes in the scope).
 3. Resolve the WCL variable scope with gatherer results bound.
-4. Evaluate the DAG and dispatch steps to the worker pool (size `--jobs N`; default `min(cpu_count, 8)`), honouring concurrency classes:
+4. Evaluate every condition and property of the play. In `apply`, a step that is certain to fail stops the run before the first step (unless `--continue-on-error`): the failed steps report **Error**, the others do not run. A failure that depends on a gathered value is not certain, because an earlier step can create what the gatherer did not find. That one is reported when its step is reached.
+5. Evaluate the DAG and dispatch steps to the worker pool (size `--jobs N`; default `min(cpu_count, 8)`), honouring concurrency classes:
    - Condition false → **Skipped**.
    - Run `check`:
      - AlreadyConfigured → **Already Configured**, continue.
@@ -301,7 +304,7 @@ Validation is platform-independent (per the full-registration rule in §7): a pl
        - Success → re-run `check`:
          - AlreadyConfigured → **Configured**, continue.
          - Anything else → **Error** ("apply claimed success but check disagrees"), halt (or continue).
-5. Print the report; write logs; exit code per table below.
+6. Print the report; write logs; exit code per table below.
 
 `check` runs the same sequence but stops after each step's first check call and never invokes `apply`.
 
@@ -347,7 +350,8 @@ Commands:
   version                            Print version information
 
 Options:
-  --var <KEY=VALUE>        Override a playbook variable. Repeatable.
+  --var <KEY=VALUE>        Override a playbook variable. Repeatable. A KEY that
+                           the playbook does not declare gives a warning.
   --var-file <path.wcl>    Merge a WCL file's top-level variables into scope.
   --jobs <N>               Worker pool size (default: min(cpu_count, 8))
   --continue-on-error      Continue dispatching steps after an Error
