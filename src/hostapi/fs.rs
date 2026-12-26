@@ -1132,32 +1132,80 @@ mod tests {
         assert!(!Path::new("/dev/null").is_file());
     }
 
-    /// Skipped on a file system without user attributes.
+    /// `false` on a file system without this kind of attribute.
     #[cfg(target_os = "linux")]
-    #[test]
-    fn write_keeps_extended_attributes() {
+    fn set_xattr(path: &Path, name: &std::ffi::CStr, value: &[u8]) -> bool {
         use std::os::fd::AsRawFd;
-        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
-        let path = dir.path().join("f");
-        let file = std::fs::File::create(&path).unwrap();
-        let name = c"user.weave";
-        // SAFETY: an open descriptor, a NUL-terminated name, a 3-byte buffer.
+        let file = std::fs::File::open(path).unwrap();
+        // SAFETY: an open descriptor, a NUL-terminated name, and a buffer
+        // of the length given.
         let rc = unsafe {
             libc::fsetxattr(
                 file.as_raw_fd(),
                 name.as_ptr(),
-                c"abc".as_ptr().cast(),
-                3,
+                value.as_ptr().cast(),
+                value.len(),
                 0,
             )
         };
-        if rc != 0 {
+        rc == 0
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_keeps_extended_attributes() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "old").unwrap();
+        if !set_xattr(&path, c"user.weave", b"abc") {
+            eprintln!("skipped: no user attributes here");
             return;
         }
         write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
         let new = std::fs::File::open(&path).unwrap();
-        assert_eq!(xattr_value(&new, name).unwrap(), b"abc");
+        assert_eq!(xattr_value(&new, c"user.weave").unwrap(), b"abc");
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+    }
+
+    /// The temporary file inherits the directory's default ACL. A file that
+    /// had no ACL must not get one, or a named user gains access to it.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn write_adds_no_default_acl_to_an_existing_file() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dir.path().join("f");
+        std::fs::write(&path, "old").unwrap();
+        // Version 2, then (tag, permissions, id): the owner, user 1234, the
+        // group, the mask and others.
+        let none = u32::MAX;
+        let mut acl = 2u32.to_le_bytes().to_vec();
+        for (tag, perm, id) in [
+            (0x01u16, 6u16, none),
+            (0x02, 6, 1234),
+            (0x04, 4, none),
+            (0x10, 6, none),
+            (0x20, 0, none),
+        ] {
+            acl.extend(tag.to_le_bytes());
+            acl.extend(perm.to_le_bytes());
+            acl.extend(id.to_le_bytes());
+        }
+        if !set_xattr(dir.path(), c"system.posix_acl_default", &acl) {
+            eprintln!("skipped: no ACLs here");
+            return;
+        }
+        let acl_of = |path: &Path| {
+            let file = std::fs::File::open(path).unwrap();
+            let names = xattr_names(&file).unwrap();
+            names.iter().any(|n| n.as_c_str() == c"system.posix_acl_access")
+        };
+        write_with(path.to_str().unwrap(), b"new", &DynValue::Null).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new");
+        assert!(!acl_of(&path));
+        // A new file does inherit it, as any created file.
+        let created = dir.path().join("created");
+        write_with(created.to_str().unwrap(), b"x", &DynValue::Null).unwrap();
+        assert!(acl_of(&created));
     }
 
     #[cfg(unix)]
