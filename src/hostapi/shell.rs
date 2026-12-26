@@ -132,10 +132,19 @@ fn wait_until(child: &mut Child, deadline: Option<Instant>) -> Result<i64, Strin
     }
 }
 
+/// Write the caller's stdin from a thread of its own. The pipe holds 64 KiB
+/// on Linux: a child that writes output before it has read everything, or
+/// that never reads, would block a write made on the calling thread, before
+/// the output is drained and out of reach of the timeout.
+///
+/// The thread is not joined. It ends when the input is written or when the
+/// last reader of the pipe is gone.
 fn feed_stdin(child: &mut Child, opts: &Opts) {
     if let (Some(input), Some(mut stdin)) = (opts.stdin.clone(), child.stdin.take()) {
-        let _ = stdin.write_all(input.as_bytes());
-        // dropped here, closing the pipe
+        std::thread::spawn(move || {
+            let _ = stdin.write_all(input.as_bytes());
+            // dropped here, closing the pipe
+        });
     }
 }
 
@@ -550,6 +559,39 @@ mod tests {
         assert_eq!(level, log::Level::Warn);
         assert!(at < Duration::from_secs(1), "logged at {at:?}, not live");
         assert!(line("never").is_none());
+    }
+
+    #[cfg(unix)]
+    fn stdin_opts(bytes: usize, timeout: u64) -> Opts {
+        Opts {
+            stdin: Some("x".repeat(bytes)),
+            timeout: Some(Duration::from_secs(timeout)),
+            ..Opts::default()
+        }
+    }
+
+    /// More than the stdin and stdout pipes hold together, echoed back.
+    #[cfg(unix)]
+    #[test]
+    fn a_large_stdin_is_written_while_the_output_is_read() {
+        let opts = stdin_opts(400_000, 30);
+        let out = run_captured("cat", &[], &opts).unwrap();
+        assert_eq!(Some(&out.stdout), opts.stdin.as_ref());
+        let out = run_streaming_impl("cat", &[], &opts).unwrap();
+        assert_eq!(out.stdout.trim_end(), opts.stdin.unwrap());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_child_that_never_reads_a_large_stdin_times_out() {
+        type Runner = fn(&str, &[String], &Opts) -> Result<CmdOutput, String>;
+        for run in [run_captured as Runner, run_streaming_impl] {
+            let started = Instant::now();
+            let err = run("sleep", &["30".into()], &stdin_opts(400_000, 1)).unwrap_err();
+            assert_eq!(err, "command timed out");
+            let took = started.elapsed();
+            assert!(took < Duration::from_secs(10), "{took:?}");
+        }
     }
 
     /// A timeout too large to add to the clock means no deadline, not a

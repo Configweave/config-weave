@@ -211,7 +211,7 @@ Pass `Value::Null` for defaults. Any other key is an `Err`.
 | `cwd` | string | working directory for the child |
 | `env` | map of string | environment variables added to the child; a non-string value is an `Err` |
 | `timeout` | int or float | seconds before the child is killed; firing returns `Err` |
-| `stdin` | string | text written to the child's standard input |
+| `stdin` | string | text written to the child's standard input, of any size; it is written while the output is read, and `timeout` covers it |
 
 ### CmdOutput
 

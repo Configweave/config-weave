@@ -28,7 +28,7 @@ PROSE
       | "`cwd`" | "string" | "working directory for the child" |
       | "`env`" | "map of string" | "environment variables added to the child" |
       | "`timeout`" | "int or float" | "seconds before the child is killed" |
-      | "`stdin`" | "string" | "text written to the child's standard input" |
+      | "`stdin`" | "string" | "text written to the child's standard input, of any size. It is written while the output is read, and `timeout` covers it." |
   }
 
   callout "A non-zero exit is not an Err" {
