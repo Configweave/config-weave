@@ -490,12 +490,8 @@ fn ps_quote(s: &str) -> String {
 
 /// Write `script` (plus the exit trailer) to a private `script.ps1`.
 pub(crate) fn write_ps_script(script: &str) -> Result<(TempDir, PathBuf), String> {
-    write_script(
-        "config-weave-ps-",
-        "script.ps1",
-        &[script, PS_EXIT_TRAILER],
-    )
-    .map_err(|e| format!("cannot write powershell script: {e}"))
+    write_script("config-weave-ps-", "script.ps1", &[script, PS_EXIT_TRAILER])
+        .map_err(|e| format!("cannot write powershell script: {e}"))
 }
 
 /// Write `parts` to the file `name` in a fresh temp directory. On Unix the
