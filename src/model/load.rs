@@ -973,6 +973,10 @@ fn load_packages(dir: &Path, diags: &mut Vec<Diag>) -> BTreeMap<String, Package>
             .file_name()
             .map(|s| s.to_string_lossy().into_owned())
             .unwrap_or_default();
+        // Left behind by a killed `pkg add` or `pkg update`; not a package.
+        if folder.starts_with(crate::pkgrepo::STAGING_PREFIX) {
+            continue;
+        }
         if folder == crate::builtin::PACKAGE {
             diags.push(Diag::bare(format!(
                 "package folder '{}' uses the reserved name '{}'; that package is \
