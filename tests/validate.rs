@@ -161,9 +161,7 @@ fn validate_plays(plays: &str) -> (i32, String) {
     copy_sample(dir.path());
     std::fs::write(
         dir.path().join("playbook.wcl"),
-        format!(
-            "playbook \"Names\" {{\n  description = \"d\"\n  version = \"1.0.0\"\n{plays}}}\n"
-        ),
+        format!("playbook \"Names\" {{\n  description = \"d\"\n  version = \"1.0.0\"\n{plays}}}\n"),
     )
     .unwrap();
     let (code, _, stderr) = run(&["validate", dir.path().to_str().unwrap()]);
@@ -172,9 +170,7 @@ fn validate_plays(plays: &str) -> (i32, String) {
 
 /// A container holding one step, or whatever `body` is.
 fn container(name: &str, condition: bool, body: &str) -> String {
-    format!(
-        "container \"{name}\" {{\n description = \"d\"\n condition = {condition}\n{body}}}\n"
-    )
+    format!("container \"{name}\" {{\n description = \"d\"\n condition = {condition}\n{body}}}\n")
 }
 
 fn marker_step(name: &str) -> String {
