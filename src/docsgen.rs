@@ -871,7 +871,11 @@ fn example_param_lines(params: &[ParamDecl], indent: &str) -> Vec<String> {
                 a.clone()
             } else {
                 let pad = width - a.chars().count();
-                let description = p.description.split_whitespace().collect::<Vec<_>>().join(" ");
+                let description = p
+                    .description
+                    .split_whitespace()
+                    .collect::<Vec<_>>()
+                    .join(" ");
                 format!("{a}{:pad$}  // {description}", "")
             }
         })
