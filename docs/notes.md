@@ -167,8 +167,8 @@ by a CLI command. Bindings fixed here:
   whole `Expr::Call` (`Expr::Utf8` carries no span of its own, so the call
   is the smallest re-writable unit) and re-parses before writing.
   Deliberately *not* the `format::to_source` round-trip `docjson` uses:
-  `wcl_lang` has no CST, so re-printing canonicalises the file (`//` → `#`,
-  indentation, one-liners) and `encrypt` would reformat a hand-authored
+  `wcl_lang` has no CST, so re-printing canonicalises the file (indentation,
+  blank lines, one-liners) and `encrypt` would reformat a hand-authored
   playbook as a side effect of changing one string. Safety rails are
   `wcl set`'s: re-parse, then temp-file + rename.
 - **Passwords: `$CONFIG_WEAVE_PASSWORD`, `--password-stdin`,

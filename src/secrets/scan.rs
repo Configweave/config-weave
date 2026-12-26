@@ -10,7 +10,10 @@
 //! silently hide a secret from encryption — a missed call site would be
 //! committed in the clear.
 
-use wcl_lang::ast::{Expr, Item, Source, Span, TemplatePart, VariantArgs};
+use wcl_lang::ast::{
+    Expr, Item, MarkupBody, MarkupElse, MarkupIf, MarkupKind, MarkupName, Source, Span,
+    TemplatePart, VariantArgs,
+};
 
 use super::crypto;
 
@@ -187,6 +190,8 @@ fn walk_expr(expr: &Expr, out: &mut Vec<SecretCall>) {
 
         Expr::Function(f) => walk_expr(&f.body, out),
 
+        Expr::Markup(m) => walk_markup(&m.body, out),
+
         // Leaves.
         Expr::Bool(_)
         | Expr::I8(_)
@@ -217,6 +222,49 @@ fn walk_expr(expr: &Expr, out: &mut Vec<SecretCall>) {
         // lands here unwalked, and a `secret(...)` nested in it would go
         // unseen, so review this match on every wcl_lang bump.
         _ => {}
+    }
+}
+
+fn walk_markup(body: &MarkupBody, out: &mut Vec<SecretCall>) {
+    for item in &body.items {
+        match &item.kind {
+            MarkupKind::Node(node) => {
+                if let MarkupName::Quoted(name, _) = &node.name {
+                    walk_expr(name, out);
+                }
+                if let Some(label) = &node.label {
+                    walk_expr(label, out);
+                }
+                if let Some(body) = &node.body {
+                    walk_markup(body, out);
+                }
+            }
+            MarkupKind::Attr { name, value } => {
+                if let MarkupName::Quoted(name, _) = name {
+                    walk_expr(name, out);
+                }
+                walk_expr(value, out);
+            }
+            MarkupKind::Let { value, .. } => walk_expr(value, out),
+            MarkupKind::For { iter, body, .. } => {
+                walk_expr(iter, out);
+                walk_markup(body, out);
+            }
+            MarkupKind::If(branch) => walk_markup_if(branch, out),
+            MarkupKind::Spread(e) | MarkupKind::Text(e) => walk_expr(e, out),
+            // `#[non_exhaustive]` upstream, like `Expr`: review on every bump.
+            _ => {}
+        }
+    }
+}
+
+fn walk_markup_if(branch: &MarkupIf, out: &mut Vec<SecretCall>) {
+    walk_expr(&branch.cond, out);
+    walk_markup(&branch.then_body, out);
+    match &branch.otherwise {
+        Some(MarkupElse::Body(body)) => walk_markup(body, out),
+        Some(MarkupElse::If(next)) => walk_markup_if(next, out),
+        None => {}
     }
 }
 
@@ -311,6 +359,22 @@ playbook "p" {
 }
 "#;
         assert_eq!(states(source), vec![State::Plaintext("pw".into())]);
+    }
+
+    #[test]
+    fn finds_calls_in_markup_literals() {
+        let source = r#"
+page = html {
+  let x = secret("a")
+  p secret("b") {
+    title = secret("c")
+    if true { span secret("d") } else { span secret("e") }
+    for i in [secret("f")] { span secret("g") }
+  }
+}
+"#;
+        let want = ["a", "b", "c", "d", "e", "f", "g"];
+        assert_eq!(states(source), want.map(|s| State::Plaintext(s.into())));
     }
 
     #[test]

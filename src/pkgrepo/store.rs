@@ -215,7 +215,7 @@ pub fn save(path: &Path, file: &PkgFile) -> Result<(), Diag> {
         Some(ast::Item::Block(b)) => {
             let mut trivia: Vec<ast::Trivia> = header
                 .iter()
-                .map(|l| ast::Trivia::LineComment(l.to_string()))
+                .map(|l| ast::Trivia::LineComment(ast::Comment::new(ast::CommentMarker::Hash, *l)))
                 .collect();
             trivia.push(ast::Trivia::BlankLine);
             trivia.append(&mut b.leading_trivia);
@@ -224,7 +224,7 @@ pub fn save(path: &Path, file: &PkgFile) -> Result<(), Diag> {
         _ => {
             src.trailing_trivia = header
                 .iter()
-                .map(|l| ast::Trivia::LineComment(l.to_string()))
+                .map(|l| ast::Trivia::LineComment(ast::Comment::new(ast::CommentMarker::Hash, *l)))
                 .collect();
         }
     }

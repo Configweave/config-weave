@@ -404,7 +404,7 @@ pub fn variant_to_com(v: &VARIANT) -> Result<ComValue, String> {
             }
             VT_R4 => DynValue::Float(inner.Anonymous.fltVal as f64),
             VT_R8 => DynValue::Float(inner.Anonymous.dblVal),
-            VT_BSTR => DynValue::String(inner.Anonymous.bstrVal.to_string()),
+            VT_BSTR => DynValue::String(String::from_utf16_lossy(&inner.Anonymous.bstrVal)),
             VT_DISPATCH => {
                 return match (*inner.Anonymous.pdispVal).clone() {
                     Some(d) => Ok(ComValue::Object(d)),

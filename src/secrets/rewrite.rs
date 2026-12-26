@@ -3,7 +3,7 @@
 //! This splices bytes into the original source rather than round-tripping
 //! through `wcl_lang::format::to_source` the way `docjson` does. `wcl_lang`
 //! has no lossless syntax tree: re-printing canonicalises the whole file
-//! (`//` comments become `#`, indentation and one-liners are normalised),
+//! (indentation, blank lines and one-liners are normalised),
 //! so an `encrypt` built on it would reformat a hand-authored playbook as
 //! a side effect of changing one string. Splicing by descending offset
 //! touches only the call text.

@@ -24,20 +24,23 @@ jobs:
       contents: read
       deployments: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install wcl CLI
-        # WCL is pre-release-only for now, so --pre. install.sh drops the
-        # binary in ~/.local/bin, which isn't on PATH by default — export it.
+        # Pinned to an exact pre-release (CFW-37, CFW-39). Unpinned `--pre` installs
+        # the newest wcl. 0.42.1 needs glibc 2.43 (libm), newer than the runner, and
+        # 0.38.1 to 0.41.1 need glibc 2.39. The docs build passes with 0.41.1 (CFW-39).
+        # Bump the pin only after `wcl wdoc build docs/main.wcl` passes with it.
+        # install.sh drops the binary in ~/.local/bin, which isn't on PATH by default — export it.
         run: |
-          curl -fsSL https://wcl.dev/install.sh | sh -s -- --pre
+          curl -fsSL https://wcl.dev/install.sh | sh -s -- --version 0.41.1-alpha
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Build docs site
         run: wcl wdoc build docs/main.wcl --out docs/_site
 
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v3
+        uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
