@@ -503,6 +503,19 @@ The decision and the rejected alternatives are ADR 0002
   re-encodes native output to the OEM code page, and a strict decode turned
   one `é` into an empty stream. No raw-bytes field: no package needs one, and
   the streaming variant only holds decoded lines.
+- One loop (`supervise` in `src/hostapi/shell.rs`) runs every command.
+  Threads write stdin and read the pipes, and the calling thread watches the
+  exit and the deadline. After the exit the pipes get 2s (`PIPE_GRACE`) to
+  close. A daemon that inherited them holds them longer, so the call returns
+  without it. The readers then go on reading and discarding, since a closed
+  pipe would kill the daemon with SIGPIPE.
+- A timeout kills the whole process group (`src/hostapi/procgroup.rs`; a job
+  object on Windows, which the child joins just after its start). Only a
+  command **with a timeout** gets a group: outside the terminal's foreground
+  group a process cannot read from the terminal. Ctrl-C does not reach such a
+  group either, so config-weave forwards SIGINT, SIGQUIT and SIGHUP to it
+  before it dies from them. A process that calls `setsid` leaves the group
+  and survives.
 - `shell::powershell` keeps the script off the command line (secrets would
   show in the process list, event 4688 and EDR). It writes the script plus
   a trailer `if ($?) { exit 0 } else { exit 1 }` to `script.ps1` in a fresh

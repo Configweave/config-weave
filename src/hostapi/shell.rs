@@ -6,15 +6,18 @@
 //! program directly (no shell interpretation); use `bash`/`powershell`
 //! when shell features are wanted.
 
-use std::io::{BufRead, BufReader, Read, Write};
+use std::io::{ErrorKind, Read, Write};
 use std::process::{Child, Command, Stdio};
-use std::sync::mpsc::{self, RecvTimeoutError};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
 use wscript::{Module, Script};
 use wscript_std::DynValue;
 
 use super::log;
+use super::procgroup::ProcGroup;
 
 /// Result of a shell invocation. A data struct, so scripts read fields
 /// directly: `out.stdout`, `out.code`, `out.success`.
@@ -106,30 +109,129 @@ fn deadline_after(timeout: Option<Duration>) -> Option<Instant> {
     timeout.and_then(|t| Instant::now().checked_add(t))
 }
 
-/// Kill and reap the child after its deadline passed. Only the direct child
-/// is killed: a grandchild it started keeps running.
-fn time_out(child: &mut Child) -> String {
-    let _ = child.kill();
-    let _ = child.wait();
-    "command timed out".to_string()
+/// How often a running child is checked for its exit and its deadline.
+const POLL: Duration = Duration::from_millis(10);
+
+/// How long to wait for the output pipes to close once the child has exited.
+/// They close with it, unless something it left in the background (a daemon)
+/// inherited them and holds them open for as long as it runs.
+const PIPE_GRACE: Duration = Duration::from_secs(2);
+
+#[derive(Clone, Copy)]
+enum Stream {
+    Out,
+    Err,
 }
 
-/// Wait for the child until an optional deadline, killing it on timeout.
-fn wait_until(child: &mut Child, deadline: Option<Instant>) -> Result<i64, String> {
-    loop {
-        match child.try_wait() {
-            Ok(Some(status)) => return Ok(status.code().unwrap_or(-1) as i64),
-            Ok(None) => {
-                if let Some(d) = deadline
-                    && Instant::now() >= d
-                {
-                    return Err(time_out(child));
+/// Read `pipe` to its end on a thread and send what arrives. Once `stop` is
+/// set the output is thrown away, but still read: a daemon that the child
+/// left behind would get SIGPIPE from a closed pipe, or block on a full one.
+fn pump(
+    mut pipe: impl Read + Send + 'static,
+    stream: Stream,
+    tx: Sender<(Stream, Vec<u8>)>,
+    stop: Arc<AtomicBool>,
+) {
+    std::thread::spawn(move || {
+        let mut buf = vec![0; 64 * 1024];
+        loop {
+            match pipe.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => {
+                    if !stop.load(Ordering::SeqCst) {
+                        let _ = tx.send((stream, buf[..n].to_vec()));
+                    }
                 }
-                std::thread::sleep(Duration::from_millis(10));
+                Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                Err(_) => break,
             }
-            Err(e) => return Err(e.to_string()),
         }
+    });
+}
+
+/// Run a command to its end and return its exit code. Its output goes to
+/// `each` as it arrives, on the calling thread: the log sinks of the
+/// streaming variant are thread-local.
+///
+/// The call is over when the child has exited and its output has ended, or
+/// [`PIPE_GRACE`] after the exit when a background process holds the pipes.
+/// That process keeps running. At the deadline the child and everything it
+/// started is killed. Only a command with a timeout gets a process group of
+/// its own for that, because one outside the terminal's foreground group
+/// cannot read from the terminal.
+fn supervise(
+    program: &str,
+    args: &[String],
+    opts: &Opts,
+    mut each: impl FnMut(Stream, &[u8]),
+) -> Result<i64, String> {
+    let deadline = deadline_after(opts.timeout);
+    let mut cmd = build_command(program, args, opts);
+    if deadline.is_some() {
+        ProcGroup::prepare(&mut cmd);
     }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("cannot start '{program}': {e}"))?;
+    let group = deadline.map(|_| ProcGroup::of(&child));
+    feed_stdin(&mut child, opts);
+
+    let stdout_pipe = child
+        .stdout
+        .take()
+        .ok_or_else(|| format!("cannot capture stdout of '{program}'"))?;
+    let stderr_pipe = child
+        .stderr
+        .take()
+        .ok_or_else(|| format!("cannot capture stderr of '{program}'"))?;
+    let stop = Arc::new(AtomicBool::new(false));
+    let (tx, rx) = mpsc::channel();
+    pump(stdout_pipe, Stream::Out, tx.clone(), stop.clone());
+    pump(stderr_pipe, Stream::Err, tx, stop.clone());
+
+    let mut pipes_open = true;
+    let mut exited: Option<(i64, Instant)> = None;
+    let result = loop {
+        if exited.is_none() {
+            match child.try_wait() {
+                Ok(Some(status)) => {
+                    let code = status.code().unwrap_or(-1) as i64;
+                    exited = Some((code, Instant::now() + PIPE_GRACE));
+                }
+                Ok(None) if deadline.is_some_and(|d| Instant::now() >= d) => {
+                    if let Some(group) = &group {
+                        group.kill();
+                    }
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break Err("command timed out".to_string());
+                }
+                Ok(None) => {}
+                Err(e) => break Err(e.to_string()),
+            }
+        }
+        if let Some((code, until)) = exited
+            && (!pipes_open || Instant::now() >= until)
+        {
+            break Ok(code);
+        }
+        if !pipes_open {
+            std::thread::sleep(POLL);
+            continue;
+        }
+        match rx.recv_timeout(POLL) {
+            Ok((stream, bytes)) => each(stream, &bytes),
+            Err(RecvTimeoutError::Timeout) => {}
+            Err(RecvTimeoutError::Disconnected) => pipes_open = false,
+        }
+    };
+    // What was read before now still counts. The readers send nothing new,
+    // so this ends even when a daemon never stops writing.
+    stop.store(true, Ordering::SeqCst);
+    for (stream, bytes) in rx.try_iter() {
+        each(stream, &bytes);
+    }
+    result
 }
 
 /// Write the caller's stdin from a thread of its own. The pipe holds 64 KiB
@@ -155,127 +257,76 @@ fn decode(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
-/// Read `reader` line by line, decoding each lossily, with the line ending
-/// (`\n` or `\r\n`) stripped as `BufRead::lines` would.
-fn lossy_lines(reader: impl Read, mut each: impl FnMut(String)) {
-    let mut reader = BufReader::new(reader);
-    let mut buf = Vec::new();
-    loop {
-        buf.clear();
-        match reader.read_until(b'\n', &mut buf) {
-            Ok(0) | Err(_) => break,
-            Ok(_) => {
-                if buf.last() == Some(&b'\n') {
-                    buf.pop();
-                    if buf.last() == Some(&b'\r') {
-                        buf.pop();
-                    }
+/// Splits a byte stream into lines, each decoded lossily, with the line
+/// ending (`\n` or `\r\n`) stripped as `BufRead::lines` would.
+#[derive(Default)]
+struct LineSplitter {
+    partial: Vec<u8>,
+}
+
+impl LineSplitter {
+    fn push(&mut self, bytes: &[u8], mut each: impl FnMut(String)) {
+        for piece in bytes.split_inclusive(|b| *b == b'\n') {
+            self.partial.extend_from_slice(piece);
+            if self.partial.last() == Some(&b'\n') {
+                self.partial.pop();
+                if self.partial.last() == Some(&b'\r') {
+                    self.partial.pop();
                 }
-                each(decode(&buf));
+                each(decode(&self.partial));
+                self.partial.clear();
             }
+        }
+    }
+
+    /// A last line that has no line ending.
+    fn finish(self, each: impl FnOnce(String)) {
+        if !self.partial.is_empty() {
+            each(decode(&self.partial));
         }
     }
 }
 
 fn run_captured(program: &str, args: &[String], opts: &Opts) -> Result<CmdOutput, String> {
-    let deadline = deadline_after(opts.timeout);
-    let mut child = build_command(program, args, opts)
-        .spawn()
-        .map_err(|e| format!("cannot start '{program}': {e}"))?;
-    feed_stdin(&mut child, opts);
-
-    // Drain pipes on threads so big output can't deadlock the child.
-    let mut stdout_pipe = child
-        .stdout
-        .take()
-        .ok_or_else(|| format!("cannot capture stdout of '{program}'"))?;
-    let mut stderr_pipe = child
-        .stderr
-        .take()
-        .ok_or_else(|| format!("cannot capture stderr of '{program}'"))?;
-    let out_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stdout_pipe.read_to_end(&mut buf);
-        buf
-    });
-    let err_thread = std::thread::spawn(move || {
-        let mut buf = Vec::new();
-        let _ = stderr_pipe.read_to_end(&mut buf);
-        buf
-    });
-
-    let code = wait_until(&mut child, deadline)?;
-    let stdout = decode(&out_thread.join().unwrap_or_default());
-    let stderr = decode(&err_thread.join().unwrap_or_default());
+    let mut stdout = Vec::new();
+    let mut stderr = Vec::new();
+    let code = supervise(program, args, opts, |stream, bytes| match stream {
+        Stream::Out => stdout.extend_from_slice(bytes),
+        Stream::Err => stderr.extend_from_slice(bytes),
+    })?;
     Ok(CmdOutput {
-        stdout,
-        stderr,
+        stdout: decode(&stdout),
+        stderr: decode(&stderr),
         code,
         success: code == 0,
     })
 }
 
-/// One output line of a streamed child.
-enum Line {
-    Out(String),
-    Err(String),
-}
-
 /// Streaming variant: lines go through `log` live (stdout → info,
 /// stderr → warn) and are captured as well.
-///
-/// The log sinks are thread-local, so helper threads read the pipes and
-/// send the lines over a channel, and this thread logs them. It receives
-/// with the deadline, so a child that stops writing still times out.
 fn run_streaming_impl(program: &str, args: &[String], opts: &Opts) -> Result<CmdOutput, String> {
-    let deadline = deadline_after(opts.timeout);
-    let mut child = build_command(program, args, opts)
-        .spawn()
-        .map_err(|e| format!("cannot start '{program}': {e}"))?;
-    feed_stdin(&mut child, opts);
-
-    let stdout_pipe = child
-        .stdout
-        .take()
-        .ok_or_else(|| format!("cannot capture stdout of '{program}'"))?;
-    let stderr_pipe = child
-        .stderr
-        .take()
-        .ok_or_else(|| format!("cannot capture stderr of '{program}'"))?;
-    let (tx, rx) = mpsc::channel();
-    let err_tx = tx.clone();
-    // On a timeout the readers are not joined: a grandchild can hold the
-    // pipes open after the child is killed. They end at its EOF.
-    std::thread::spawn(move || {
-        lossy_lines(stdout_pipe, |line| {
-            let _ = tx.send(Line::Out(line));
-        })
-    });
-    std::thread::spawn(move || {
-        lossy_lines(stderr_pipe, |line| {
-            let _ = err_tx.send(Line::Err(line));
-        })
-    });
-
     let mut stdout = String::new();
     let mut stderr = String::new();
-    loop {
-        let next = match deadline {
-            Some(d) => rx.recv_timeout(d.saturating_duration_since(Instant::now())),
-            None => rx.recv().map_err(|_| RecvTimeoutError::Disconnected),
-        };
-        let (level, buf, line) = match next {
-            Ok(Line::Out(line)) => (log::Level::Info, &mut stdout, line),
-            Ok(Line::Err(line)) => (log::Level::Warn, &mut stderr, line),
-            // Both pipes reached EOF.
-            Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => return Err(time_out(&mut child)),
+    let mut take = |stream: Stream, line: String| {
+        let (level, buf) = match stream {
+            Stream::Out => (log::Level::Info, &mut stdout),
+            Stream::Err => (log::Level::Warn, &mut stderr),
         };
         log::emit(level, &line);
         buf.push_str(&line);
         buf.push('\n');
-    }
-    let code = wait_until(&mut child, deadline)?;
+    };
+    let mut out_lines = LineSplitter::default();
+    let mut err_lines = LineSplitter::default();
+    let code = supervise(program, args, opts, |stream, bytes| {
+        let lines = match stream {
+            Stream::Out => &mut out_lines,
+            Stream::Err => &mut err_lines,
+        };
+        lines.push(bytes, |line| take(stream, line));
+    })?;
+    out_lines.finish(|line| take(Stream::Out, line));
+    err_lines.finish(|line| take(Stream::Err, line));
     Ok(CmdOutput {
         stdout,
         stderr,
@@ -561,6 +612,12 @@ mod tests {
         assert!(line("never").is_none());
     }
 
+    /// Both ways to run a command, for tests that hold for each.
+    #[cfg(unix)]
+    type Runner = fn(&str, &[String], &Opts) -> Result<CmdOutput, String>;
+    #[cfg(unix)]
+    const RUNNERS: [Runner; 2] = [run_captured, run_streaming_impl];
+
     #[cfg(unix)]
     fn stdin_opts(bytes: usize, timeout: u64) -> Opts {
         Opts {
@@ -584,14 +641,97 @@ mod tests {
     #[cfg(unix)]
     #[test]
     fn a_child_that_never_reads_a_large_stdin_times_out() {
-        type Runner = fn(&str, &[String], &Opts) -> Result<CmdOutput, String>;
-        for run in [run_captured as Runner, run_streaming_impl] {
+        for run in RUNNERS {
             let started = Instant::now();
             let err = run("sleep", &["30".into()], &stdin_opts(400_000, 1)).unwrap_err();
             assert_eq!(err, "command timed out");
             let took = started.elapsed();
             assert!(took < Duration::from_secs(10), "{took:?}");
         }
+    }
+
+    #[cfg(unix)]
+    fn with_timeout(secs: Option<u64>) -> Opts {
+        Opts {
+            timeout: secs.map(Duration::from_secs),
+            ..Opts::default()
+        }
+    }
+
+    /// A background process that inherited the pipes does not hold the call
+    /// open, with a timeout or without one, and what the child wrote is all
+    /// there, a last line with no newline included.
+    #[cfg(unix)]
+    #[test]
+    fn a_background_child_does_not_delay_the_result() {
+        let script = "echo up; echo oops >&2; printf tail; sleep 30 & exit 3";
+        for run in RUNNERS {
+            for timeout in [None, Some(20)] {
+                let started = Instant::now();
+                let out = run("sh", &["-c".into(), script.into()], &with_timeout(timeout));
+                let took = started.elapsed();
+                assert!(took < Duration::from_secs(10), "{timeout:?}: {took:?}");
+                let out = out.unwrap();
+                assert_eq!(out.stdout.trim_end(), "up\ntail");
+                assert_eq!(out.stderr, "oops\n");
+                assert_eq!(out.code, 3);
+            }
+        }
+    }
+
+    /// The background process never stops writing. The call still ends.
+    #[cfg(unix)]
+    #[test]
+    fn a_chatty_background_child_does_not_delay_the_result() {
+        let script = "(for i in 1 2 3 4 5 6 7 8 9 10 11 12; do echo tick; sleep 1; done) & exit 0";
+        for run in RUNNERS {
+            let started = Instant::now();
+            let out = run("sh", &["-c".into(), script.into()], &with_timeout(None)).unwrap();
+            let took = started.elapsed();
+            assert!(took < Duration::from_secs(8), "{took:?}");
+            assert!(out.stdout.starts_with("tick\n"), "{}", out.stdout);
+        }
+    }
+
+    /// A service that a script starts on purpose outlives the call, and can
+    /// still write to the output it inherited: `echo late` would end the
+    /// subshell with SIGPIPE if the pipe were closed.
+    #[cfg(unix)]
+    #[test]
+    fn a_background_child_survives_a_normal_end() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("alive");
+        let script = format!(
+            "(sleep 4; echo late; echo late; : > '{}') & echo started",
+            marker.display()
+        );
+        for timeout in [None, Some(20)] {
+            let out =
+                run_captured("sh", &["-c".into(), script.clone()], &with_timeout(timeout)).unwrap();
+            assert_eq!(out.stdout, "started\n");
+            assert!(!marker.exists(), "returned before the service was done");
+            let started = Instant::now();
+            while !marker.exists() {
+                assert!(started.elapsed() < Duration::from_secs(20), "service died");
+                std::thread::sleep(Duration::from_millis(50));
+            }
+            std::fs::remove_file(&marker).unwrap();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_timeout_kills_what_the_child_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("alive");
+        let script = format!("(sleep 3; : > '{}') & sleep 30; :", marker.display());
+        for run in RUNNERS {
+            let args = ["-c".into(), script.clone()];
+            let err = run("sh", &args, &with_timeout(Some(1))).unwrap_err();
+            assert_eq!(err, "command timed out");
+        }
+        std::thread::sleep(Duration::from_secs(4));
+        assert!(!marker.exists(), "a grandchild outlived the timeout");
     }
 
     /// A timeout too large to add to the clock means no deadline, not a

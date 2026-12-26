@@ -210,8 +210,16 @@ Pass `Value::Null` for defaults. Any other key is an `Err`.
 |---|---|---|
 | `cwd` | string | working directory for the child |
 | `env` | map of string | environment variables added to the child; a non-string value is an `Err` |
-| `timeout` | int or float | seconds before the child is killed; firing returns `Err` |
+| `timeout` | int or float | seconds before the child and every process it started are killed; firing returns `Err` |
 | `stdin` | string | text written to the child's standard input, of any size; it is written while the output is read, and `timeout` covers it |
+
+A background process that a script leaves behind does not hold the call open:
+it returns when the script has exited and its output has ended, or 2 seconds
+after the exit when something still holds the output. The process keeps
+running, and only a timeout kills it. Later output is lost, so `wait` for a
+background job whose output matters. Redirect the output of a service that
+must outlive config-weave (`myservice >/dev/null 2>&1 &`). A command with a
+timeout runs in its own process group and cannot read from the terminal.
 
 ### CmdOutput
 
