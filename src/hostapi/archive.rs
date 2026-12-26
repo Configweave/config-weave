@@ -18,8 +18,10 @@ fn extract_zip(archive: &str, dest: &str) -> Result<i64, String> {
 
 fn extract_tar_gz(archive: &str, dest: &str) -> Result<i64, String> {
     let file = std::fs::File::open(archive).map_err(|e| format!("cannot open {archive}: {e}"))?;
-    let gz = flate2::read::GzDecoder::new(file);
+    let gz = flate2::read::MultiGzDecoder::new(file);
     let mut tar = tar::Archive::new(gz);
+    // Joined tar.gz archives have tar end markers between gzip members.
+    tar.set_ignore_zeros(true);
     std::fs::create_dir_all(dest).map_err(|e| format!("cannot create {dest}: {e}"))?;
     let mut count = 0i64;
     // unpack_in guards each entry against escaping dest.
@@ -28,9 +30,14 @@ fn extract_tar_gz(archive: &str, dest: &str) -> Result<i64, String> {
         .map_err(|e| format!("cannot read {archive}: {e}"))?
     {
         let mut entry = entry.map_err(|e| format!("cannot read {archive}: {e}"))?;
-        entry
+        let unpacked = entry
             .unpack_in(dest)
             .map_err(|e| format!("extracting {archive} to {dest}: {e}"))?;
+        if !unpacked {
+            let path = entry.path_bytes();
+            let name = String::from_utf8_lossy(&path);
+            return Err(format!("extracting {archive} to {dest}: refused {name:?}"));
+        }
         count += 1;
     }
     Ok(count)
@@ -45,7 +52,7 @@ pub fn module() -> Module {
         "extract_zip",
         |archive: &str, dest: &str| -> Result<i64, String> { extract_zip(archive, dest) },
     );
-    m.doc_next("Extract a .tar.gz into a directory; returns the entry count");
+    m.doc_next("Extract all .tar.gz members and return the entry count or fail on a refused path");
     m.fn_(
         "extract_tar_gz",
         |archive: &str, dest: &str| -> Result<i64, String> { extract_tar_gz(archive, dest) },
