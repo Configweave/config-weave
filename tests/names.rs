@@ -402,6 +402,64 @@ fn apply_stops_before_the_first_step_on_an_unknown_name() {
     assert!(steps[1].1.contains("no_such_var"), "{stdout}");
 }
 
+#[test]
+fn step_results_in_events_include_masked_planning_errors() {
+    let dir = playbook(&format!(
+        "  vars {{ hidden = \"placeholder\" }}\n{}",
+        play(&step("two", "two", "body = no_such_var"))
+    ));
+    std::fs::write(dir.path().join("vars.wcl"), "hidden = \"no_such_var\"\n").unwrap();
+    for command in ["apply", "check"] {
+        let (code, stdout, stderr) = run_in(
+            dir.path(),
+            &[
+                command,
+                ".",
+                "p",
+                "--json",
+                "--events-ndjson",
+                "--secret-var-file",
+                "vars.wcl",
+            ],
+        );
+        assert_eq!(code, 1, "{stdout}{stderr}");
+        let reason = &steps_of(&stdout)[0].1;
+        assert!(reason.contains("***"), "{stdout}");
+        assert!(!stderr.contains("no_such_var"), "{stderr}");
+        let event = stderr
+            .lines()
+            .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+            .find(|v| v["event"] == "step_resolved")
+            .unwrap();
+        assert_eq!(event["status"], "error");
+        assert_eq!(event["message"], reason.as_str());
+    }
+}
+
+#[test]
+fn step_results_in_log_include_planning_errors_and_unrun_steps() {
+    let dir = playbook(&play(
+        &(step("one", "one", "") + &step("two", "two", "body = no_such_var")),
+    ));
+    let (code, stdout, stderr) = run_in(
+        dir.path(),
+        &["apply", ".", "p", "--json", "--log-file", "run.ndjson"],
+    );
+    assert_eq!(code, 1, "{stdout}{stderr}");
+    let log = std::fs::read_to_string(dir.path().join("run.ndjson")).unwrap();
+    let results: Vec<serde_json::Value> = log
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .filter(|v: &serde_json::Value| v["fields"]["status"].is_string())
+        .collect();
+    assert_eq!(results.len(), 2, "{log}");
+    assert_eq!(results[1]["level"], "ERROR");
+    for (record, (status, message)) in results.iter().zip(steps_of(&stdout)) {
+        assert_eq!(record["fields"]["status"], status);
+        assert_eq!(record["fields"]["message"], message);
+    }
+}
+
 /// Not only names: a property that breaks its declaration through a
 /// variable fails on every run too. So does an unknown name that a gathered
 /// value decides about.

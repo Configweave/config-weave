@@ -261,12 +261,7 @@ fn refuse(steps: &[&Step], plans: &[Plan], opts: &RunOptions) -> Vec<StepReport>
                     Some("the play did not start, because another step cannot be planned".into()),
                 ),
             };
-            (opts.events)(Event::StepResolved {
-                idx,
-                name: step.name.clone(),
-                status,
-            });
-            quick_report(step, status, message)
+            resolve(opts, idx, step, status, message)
         })
         .collect()
 }
@@ -763,12 +758,7 @@ fn schedule(
                 if halted {
                     dispatched[i] = true;
                     completed[i] = true;
-                    reports[i] = Some(quick_report(steps[i], StepStatus::NotRun, None));
-                    (opts.events)(Event::StepResolved {
-                        idx: i,
-                        name: steps[i].name.clone(),
-                        status: StepStatus::NotRun,
-                    });
+                    reports[i] = Some(resolve(opts, i, steps[i], StepStatus::NotRun, None));
                     progressed = true;
                     continue;
                 }
@@ -783,16 +773,13 @@ fn schedule(
                     if blocked {
                         dispatched[i] = true;
                         completed[i] = true;
-                        reports[i] = Some(quick_report(
+                        reports[i] = Some(resolve(
+                            opts,
+                            i,
                             steps[i],
                             StepStatus::NotRun,
                             Some("a required step did not complete".into()),
                         ));
-                        (opts.events)(Event::StepResolved {
-                            idx: i,
-                            name: steps[i].name.clone(),
-                            status: StepStatus::NotRun,
-                        });
                         progressed = true;
                         continue;
                     }
@@ -801,27 +788,20 @@ fn schedule(
                     Plan::Skip(msg) => {
                         dispatched[i] = true;
                         completed[i] = true;
-                        reports[i] = Some(quick_report(steps[i], StepStatus::Skipped, msg.clone()));
-                        (opts.events)(Event::StepResolved {
-                            idx: i,
-                            name: steps[i].name.clone(),
-                            status: StepStatus::Skipped,
-                        });
+                        reports[i] =
+                            Some(resolve(opts, i, steps[i], StepStatus::Skipped, msg.clone()));
                         progressed = true;
                     }
                     Plan::Fail(e) => {
                         dispatched[i] = true;
                         completed[i] = true;
-                        reports[i] = Some(quick_report(
+                        reports[i] = Some(resolve(
+                            opts,
+                            i,
                             steps[i],
                             StepStatus::Error,
                             Some(e.message.clone()),
                         ));
-                        (opts.events)(Event::StepResolved {
-                            idx: i,
-                            name: steps[i].name.clone(),
-                            status: StepStatus::Error,
-                        });
                         if !opts.continue_on_error {
                             halted = true;
                             cancel.cancel();
@@ -951,7 +931,9 @@ fn schedule(
                     if !dispatched[i] {
                         dispatched[i] = true;
                         completed[i] = true;
-                        reports[i] = Some(quick_report(
+                        reports[i] = Some(resolve(
+                            opts,
+                            i,
                             steps[i],
                             StepStatus::NotRun,
                             Some("dependency never completed".into()),
@@ -1021,7 +1003,9 @@ fn schedule(
         .enumerate()
         .map(|(i, r)| {
             r.unwrap_or_else(|| {
-                quick_report(
+                resolve(
+                    opts,
+                    i,
                     steps[i],
                     StepStatus::Error,
                     Some("internal scheduler error: step never reported".into()),
@@ -1031,14 +1015,23 @@ fn schedule(
         .collect()
 }
 
-fn quick_report(step: &Step, status: StepStatus, message: Option<String>) -> StepReport {
-    step_report(step, status, message, Duration::ZERO)
+fn resolve(
+    opts: &RunOptions,
+    idx: usize,
+    step: &Step,
+    status: StepStatus,
+    message: Option<String>,
+) -> StepReport {
+    let report = step_report(step, status, message, Duration::ZERO);
+    (opts.events)(Event::StepResolved {
+        idx,
+        name: report.name.clone(),
+        status,
+        message: report.message.clone(),
+    });
+    report
 }
 
-/// The one place a `StepReport` is built, so a step message — which comes
-/// straight from a resource script and may quote a parameter it was given
-/// — is scrubbed of decrypted secrets before it reaches the event stream,
-/// the report or the log.
 /// Everything a wait step's thread needs, as owned data.
 struct WaitJob {
     idx: usize,
@@ -1122,6 +1115,7 @@ fn scrub(text: &str) -> String {
     }
 }
 
+/// Scrub the message once before logging it or handing it to reporters.
 fn step_report(
     step: &Step,
     status: StepStatus,
@@ -1132,10 +1126,17 @@ fn step_report(
         Some(m) if crate::secrets::redact::active() => Some(crate::secrets::redact::scrub(&m)),
         other => other,
     };
+    let resource = step.target();
+    let reason = message.as_deref().unwrap_or_default();
+    if status == StepStatus::Error {
+        tracing::error!(step = %step.name, %resource, status = status.id(), message = reason);
+    } else {
+        tracing::info!(step = %step.name, %resource, status = status.id(), message = reason);
+    }
     StepReport {
         name: step.name.clone(),
         container_path: step.container_path.clone(),
-        resource: step.target(),
+        resource,
         status,
         message,
         duration,

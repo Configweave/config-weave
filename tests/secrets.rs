@@ -670,6 +670,7 @@ fn a_printed_pem_key_is_masked_in_every_output() {
             assert!(output.contains("ordinary text"), "{flags:?}: {output}");
         }
         assert!(stdout.contains("bad key:"), "{flags:?}: {stdout}");
+        assert!(logged.contains("bad key:"), "{flags:?}: {logged}");
         if !flags.is_empty() {
             assert!(stderr.contains("step_finished"), "{stderr}");
             assert!(stderr.contains("bad key:"), "{stderr}");
