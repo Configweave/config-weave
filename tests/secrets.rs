@@ -790,3 +790,386 @@ fn a_name_in_both_var_files_is_refused() {
         "{stderr}"
     );
 }
+
+// ------------------------------------------------------- imported files
+
+/// How the playbook reaches the file that holds the secret.
+#[derive(Clone, Copy, Debug)]
+enum Reach {
+    /// `playbook.wcl` imports it.
+    Direct,
+    /// `playbook.wcl` imports a file that imports it.
+    Nested,
+}
+
+const REACHES: [Reach; 2] = [Reach::Direct, Reach::Nested];
+
+/// A playbook with no `secret()` of its own: the step takes `shared_pw`,
+/// which an imported file declares. Returns the path of that file.
+fn import_fixture(reach: Reach, value: &str) -> (tempfile::TempDir, PathBuf) {
+    let dir = fixture("    unrelated = \"public\"");
+    let src = playbook_src(dir.path()).replace("value = db_password", "value = shared_pw");
+    let (import, file) = match reach {
+        Reach::Direct => ("common.wcl", dir.path().join("common.wcl")),
+        Reach::Nested => {
+            let conf = dir.path().join("conf");
+            std::fs::create_dir_all(conf.join("deep")).unwrap();
+            std::fs::write(conf.join("middle.wcl"), "import \"deep/keys.wcl\"\n").unwrap();
+            ("./conf/middle.wcl", conf.join("deep/keys.wcl"))
+        }
+    };
+    std::fs::write(
+        dir.path().join("playbook.wcl"),
+        format!("import \"{import}\"\n{src}"),
+    )
+    .unwrap();
+    std::fs::write(&file, shared_let(value)).unwrap();
+    (dir, file)
+}
+
+fn shared_let(value: &str) -> String {
+    format!("// Shared by every play.\nlet   shared_pw = {value}\n")
+}
+
+fn plain_import_fixture(reach: Reach) -> (tempfile::TempDir, PathBuf) {
+    import_fixture(reach, &format!("secret(\"{SECRET}\")"))
+}
+
+fn read(path: &Path) -> String {
+    std::fs::read_to_string(path).unwrap()
+}
+
+fn file_name(path: &Path) -> &str {
+    path.file_name().unwrap().to_str().unwrap()
+}
+
+fn secrets_cmd(dir: &Path, action: &str, env: &[(&str, &str)]) -> (i32, String, String) {
+    run_env(dir, &["secrets", action, "."], env)
+}
+
+#[test]
+fn validate_rejects_an_unencrypted_secret_in_an_import() {
+    for reach in REACHES {
+        let (dir, file) = plain_import_fixture(reach);
+        let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+        assert_eq!(code, 2, "{reach:?}: {stderr}");
+        assert!(stderr.contains("has not been encrypted yet"), "{stderr}");
+        assert!(stderr.contains(file_name(&file)), "{stderr}");
+        assert!(
+            stderr.contains("validation failed with 1 error"),
+            "{stderr}"
+        );
+    }
+}
+
+#[test]
+fn apply_never_runs_with_an_unencrypted_secret_in_an_import() {
+    for reach in REACHES {
+        let (dir, _) = plain_import_fixture(reach);
+        let (code, _, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
+        assert_eq!(code, 2, "{reach:?}: {stderr}");
+        assert!(stderr.contains("has not been encrypted yet"), "{stderr}");
+        assert!(!dir.path().join("out.txt").exists(), "{reach:?}: a step ran");
+    }
+}
+
+#[test]
+fn apply_decrypts_a_secret_in_an_import() {
+    for reach in REACHES {
+        let (dir, _) = plain_import_fixture(reach);
+        let out = dir.path().join("out.txt");
+        let (code, stdout, stderr) =
+            secrets_cmd(dir.path(), "encrypt", &[("CONFIG_WEAVE_PASSWORD", PW)]);
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+
+        let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+        assert_eq!(code, 0, "{reach:?}: validate needs no password: {stderr}");
+
+        let (code, _, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
+        assert_eq!(code, 2, "{reach:?}: {stderr}");
+        assert!(stderr.contains("CONFIG_WEAVE_PASSWORD"), "{stderr}");
+        assert!(!out.exists(), "{reach:?}: a step ran with no password");
+
+        let (code, _, stderr) = run_env(
+            dir.path(),
+            &["apply", ".", "p"],
+            &[("CONFIG_WEAVE_PASSWORD", PW2)],
+        );
+        assert_eq!(code, 2, "{reach:?}: {stderr}");
+        assert!(stderr.contains("wrong password"), "{stderr}");
+        assert!(!out.exists(), "{reach:?}: a step ran on a wrong password");
+
+        let log = dir.path().join("run.ndjson");
+        let (code, stdout, stderr) = run_env(
+            dir.path(),
+            &["apply", ".", "p", "--log-file", log.to_str().unwrap()],
+            &[("CONFIG_WEAVE_PASSWORD", PW)],
+        );
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+        assert_eq!(read(&out), SECRET, "{reach:?}");
+        let logged = read(&log);
+        assert!(logged.contains("echo saw value=***"), "{logged}");
+        assert!(!logged.contains(SECRET), "{reach:?}: leaked:\n{logged}");
+    }
+}
+
+#[test]
+fn secrets_encrypt_and_decrypt_rewrite_an_import_in_place() {
+    for reach in REACHES {
+        let (dir, file) = plain_import_fixture(reach);
+        let playbook = playbook_src(dir.path());
+        let before = read(&file);
+        let env = [("CONFIG_WEAVE_PASSWORD", PW)];
+
+        let (code, stdout, stderr) = secrets_cmd(dir.path(), "encrypt", &env);
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+        assert!(stdout.contains("encrypted 1 secret(s)"), "{stdout}");
+        assert!(stdout.contains(file_name(&file)), "{stdout}");
+        let encrypted = read(&file);
+        assert!(!encrypted.contains(SECRET), "{encrypted}");
+        assert!(
+            encrypted.starts_with("// Shared by every play.\nlet   shared_pw = secret(\"CWENC1."),
+            "{encrypted}"
+        );
+        assert_eq!(playbook_src(dir.path()), playbook, "nothing to change here");
+
+        // A second pass proves the password and writes nothing.
+        let (code, stdout, _) = secrets_cmd(dir.path(), "encrypt", &env);
+        assert_eq!(code, 0);
+        assert!(stdout.contains("password verified"), "{stdout}");
+        assert_eq!(read(&file), encrypted);
+
+        let (code, _, stderr) =
+            secrets_cmd(dir.path(), "decrypt", &[("CONFIG_WEAVE_PASSWORD", PW2)]);
+        assert_eq!(code, 2, "{reach:?}: {stderr}");
+        assert_eq!(read(&file), encrypted);
+
+        let (code, stdout, stderr) = secrets_cmd(dir.path(), "decrypt", &env);
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+        assert!(stdout.contains("decrypted 1 secret(s)"), "{stdout}");
+        assert_eq!(read(&file), before);
+    }
+}
+
+#[test]
+fn secrets_rekey_reaches_an_import() {
+    for reach in REACHES {
+        let (dir, file) = plain_import_fixture(reach);
+        let (code, _, stderr) =
+            secrets_cmd(dir.path(), "encrypt", &[("CONFIG_WEAVE_PASSWORD", PW)]);
+        assert_eq!(code, 0, "{reach:?}: {stderr}");
+        let old = read(&file);
+
+        let (code, stdout, stderr) = secrets_cmd(
+            dir.path(),
+            "rekey",
+            &[
+                ("CONFIG_WEAVE_PASSWORD", PW),
+                ("CONFIG_WEAVE_NEW_PASSWORD", PW2),
+            ],
+        );
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+        assert!(stdout.contains("re-encrypted 1"), "{stdout}");
+        assert_ne!(read(&file), old);
+
+        let (code, _, _) = run_env(
+            dir.path(),
+            &["check", ".", "p"],
+            &[("CONFIG_WEAVE_PASSWORD", PW)],
+        );
+        assert_eq!(code, 2, "{reach:?}: the old password still works");
+        let (code, stdout, stderr) = run_env(
+            dir.path(),
+            &["apply", ".", "p"],
+            &[("CONFIG_WEAVE_PASSWORD", PW2)],
+        );
+        assert_eq!(code, 0, "{reach:?}: {stdout}{stderr}");
+        assert_eq!(read(&dir.path().join("out.txt")), SECRET);
+    }
+}
+
+/// The playbook and its imports share one password and one salt, and a
+/// refused command changes none of them.
+#[test]
+fn a_playbook_and_its_imports_are_one_set_of_secrets() {
+    let (dir, file) = plain_import_fixture(Reach::Nested);
+    let src = playbook_src(dir.path()).replace(
+        "unrelated = \"public\"",
+        "unrelated = secret(\"tok-abcdefgh\")",
+    );
+    std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+    encrypt(dir.path());
+
+    let salt = |s: &str| {
+        let at = s.find("CWENC1.").unwrap() + "CWENC1.".len();
+        s[at..].split('.').next().unwrap().to_string()
+    };
+    assert_eq!(salt(&playbook_src(dir.path())), salt(&read(&file)));
+
+    // A new value in the import cannot come in under another password.
+    let grown = read(&file) + "let more = secret(\"another-one\")\n";
+    std::fs::write(&file, &grown).unwrap();
+    let playbook = playbook_src(dir.path());
+    let (code, _, stderr) = secrets_cmd(dir.path(), "encrypt", &[("CONFIG_WEAVE_PASSWORD", PW2)]);
+    assert_eq!(code, 2, "{stderr}");
+    assert_eq!(read(&file), grown);
+
+    let (code, stdout, stderr) = secrets_cmd(
+        dir.path(),
+        "rekey",
+        &[
+            ("CONFIG_WEAVE_PASSWORD", PW),
+            ("CONFIG_WEAVE_NEW_PASSWORD", PW2),
+        ],
+    );
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert_ne!(playbook_src(dir.path()), playbook);
+    assert_eq!(read(&file).matches("secret(\"CWENC1.").count(), 2);
+    assert_eq!(salt(&playbook_src(dir.path())), salt(&read(&file)));
+}
+
+#[test]
+fn a_pattern_import_and_a_file_imported_twice_are_scanned() {
+    let (dir, _) = import_fixture(Reach::Direct, "secret(\"first-secret\")");
+    let conf = dir.path().join("conf");
+    std::fs::create_dir_all(&conf).unwrap();
+    std::fs::write(conf.join("a.wcl"), "let a_pw = secret(\"second-secret\")\n").unwrap();
+    std::fs::write(conf.join("b.wcl"), "import \"../common.wcl\"\n").unwrap();
+    let src = format!("import \"./conf/*.wcl\"\n{}", playbook_src(dir.path()));
+    std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+
+    encrypt(dir.path());
+    for (file, plain) in [
+        (conf.join("a.wcl"), "second-secret"),
+        (dir.path().join("common.wcl"), "first-secret"),
+    ] {
+        let text = read(&file);
+        assert!(!text.contains(plain), "{text}");
+        assert_eq!(text.matches("secret(\"CWENC1.").count(), 1, "{text}");
+    }
+    let env = pw(dir.path());
+    let (code, stdout, stderr) = run_env(dir.path(), &["apply", ".", "p"], &with_pw(&env));
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert_eq!(read(&dir.path().join("out.txt")), "first-secret");
+}
+
+#[test]
+fn an_import_inside_a_block_is_scanned() {
+    let dir = fixture("    unrelated = \"public\"");
+    let src = playbook_src(dir.path()).replace("value = db_password", "import \"props.wcl\"");
+    std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+    let props = dir.path().join("props.wcl");
+    std::fs::write(&props, format!("value = secret(\"{SECRET}\")\n")).unwrap();
+
+    let (code, _, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("has not been encrypted yet"), "{stderr}");
+
+    encrypt(dir.path());
+    assert!(!read(&props).contains(SECRET));
+    let env = pw(dir.path());
+    let (code, stdout, stderr) = run_env(dir.path(), &["apply", ".", "p"], &with_pw(&env));
+    assert_eq!(code, 0, "{stdout}{stderr}");
+    assert_eq!(read(&dir.path().join("out.txt")), SECRET);
+}
+
+#[test]
+fn secrets_commands_write_nothing_when_an_import_cannot_be_read() {
+    let (dir, file) = plain_import_fixture(Reach::Direct);
+    let before = read(&file);
+    let src = format!("import \"missing.wcl\"\n{}", playbook_src(dir.path()));
+    std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+    let (code, stdout, stderr) =
+        secrets_cmd(dir.path(), "encrypt", &[("CONFIG_WEAVE_PASSWORD", PW)]);
+    assert_eq!(code, 2, "{stdout}{stderr}");
+    assert!(stderr.contains("missing.wcl"), "{stderr}");
+    assert_eq!(read(&file), before);
+}
+
+#[test]
+fn secret_is_rejected_in_a_file_that_a_package_imports() {
+    let dir = fixture("    db_password = \"public\"");
+    let pkg = dir.path().join("pkgs/probe");
+    let src = read(&pkg.join("package.wcl"));
+    std::fs::write(
+        pkg.join("package.wcl"),
+        format!("import \"shared.wcl\"\n{src}"),
+    )
+    .unwrap();
+    std::fs::write(pkg.join("shared.wcl"), "let k = secret(\"CWENC1.a.b.c\")\n").unwrap();
+    let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("secret() is not allowed here"), "{stderr}");
+    assert!(stderr.contains("shared.wcl"), "{stderr}");
+}
+
+// ------------------------------------------- fields read while locked
+
+/// The loader reads these before a run has the password, so a secret in
+/// one of them can never have its value there. It used to be `""`.
+#[test]
+fn a_secret_in_a_field_read_before_the_password_is_an_error() {
+    for (from, to) in [
+        (
+            "description = \"one step\"",
+            "description = secret(\"CWENC1.a.b.c\")",
+        ),
+        (
+            "description = \"one step\"",
+            "description = $\"x ${secret(\"CWENC1.a.b.c\")}\"",
+        ),
+        ("step \"s\" {", "step $\"s${secret(\"CWENC1.a.b.c\")}\" {"),
+        (
+            "  play \"p\" {",
+            r#"  composite "c" {
+    description = "has a default"
+    arg "pw" {
+      description = "the password"
+      type = "string"
+      default = secret("CWENC1.a.b.c")
+    }
+    step "inner" {
+      description = "writes it"
+      resource = "probe.echo"
+      properties {
+        path = "/nonexistent/out"
+        value = args.pw
+      }
+    }
+  }
+
+  play "p" {"#,
+        ),
+    ] {
+        let dir = fixture("    db_password = \"public\"");
+        let src = playbook_src(dir.path());
+        let changed = src.replacen(from, to, 1);
+        assert_ne!(src, changed, "the fixture has no `{from}`");
+        std::fs::write(dir.path().join("playbook.wcl"), changed).unwrap();
+        let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+        assert_eq!(code, 2, "{to}: {stderr}");
+        assert!(stderr.contains("before the secrets are unlocked"), "{stderr}");
+        assert!(
+            stderr.contains("validation failed with 1 error"),
+            "{stderr}"
+        );
+    }
+}
+
+/// A secret written straight into a property is still type-checked as the
+/// string it always is, with no password.
+#[test]
+fn a_secret_for_a_number_parameter_fails_validation() {
+    let dir = fixture("    db_password = \"public\"");
+    let pkg = dir.path().join("pkgs/probe/package.wcl");
+    let at = read(&pkg).rfind("type = \"string\"").unwrap();
+    let mut manifest = read(&pkg);
+    manifest.replace_range(at..at + "type = \"string\"".len(), "type = \"int\"");
+    std::fs::write(&pkg, manifest).unwrap();
+    let src =
+        playbook_src(dir.path()).replace("value = db_password", "value = secret(\"CWENC1.a.b.c\")");
+    std::fs::write(dir.path().join("playbook.wcl"), src).unwrap();
+    let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
+    assert_eq!(code, 2, "{stderr}");
+    assert!(stderr.contains("expects int"), "{stderr}");
+}
