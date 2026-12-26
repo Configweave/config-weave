@@ -893,6 +893,10 @@ The decision and the rejected alternatives are ADR 0002
   property map host-side — scripts never touch enumerators.
 - The step DAG renders as a wdoc `diagram { layout = :layered }` of
   flowchart `process` shapes with `:flow` connections.
+- Generated page IDs use a leading `0` and hex bytes for names containing
+  punctuation or starting with `0`. Underscores stay readable except in
+  the package part of a member page, where they would hide the boundary
+  between the package and member names.
 - `config-weave docs` does **not** embed WCL's renderer. It emits the wdoc
   source (`<out>/_weave_docs.wcl`) and shells out to the `wcl` CLI
   (`wcl wdoc build <src> --out <dir>`) — so the binary defers to the

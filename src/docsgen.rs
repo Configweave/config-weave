@@ -121,52 +121,48 @@ fn elide_secrets(expr_src: &str) -> String {
     out
 }
 
-/// Page ids must be identifiers.
-fn ident(s: &str) -> String {
-    let mut out = String::new();
-    for c in s.chars() {
-        if c.is_ascii_alphanumeric() || c == '_' {
-            out.push(c);
-        } else {
-            out.push('_');
-        }
+/// Keep ordinary names readable. Reserve a leading 0 for hex-encoded
+/// components, and keep the package free of the '_' separator.
+fn page_part(s: &str, package: bool) -> String {
+    if !s.starts_with('0')
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || (!package && b == b'_'))
+    {
+        return s.to_string();
     }
-    if out.chars().next().is_none_or(|c| c.is_ascii_digit()) {
-        out.insert(0, 'p');
+    let mut out = String::from("0");
+    for b in s.bytes() {
+        let _ = write!(out, "{b:02x}");
     }
     out
 }
 
 fn package_page(pkg: &str) -> String {
-    format!("pkg_{}", ident(pkg))
+    format!("pkg_{}", page_part(pkg, false))
 }
 
 fn play_page(play: &str) -> String {
-    format!("play_{}", ident(play))
+    format!("play_{}", page_part(play, false))
+}
+
+fn member_page(kind: &str, pkg: &str, name: &str) -> String {
+    format!("{kind}_{}_{}", page_part(pkg, true), page_part(name, false))
 }
 
 fn composite_page(pkg: &str, name: &str) -> String {
-    if pkg.is_empty() {
-        format!("comp__{}", ident(name))
-    } else {
-        format!("comp_{}_{}", ident(pkg), ident(name))
-    }
+    member_page("comp", pkg, name)
 }
 
 fn resource_page(pkg: &str, res: &str) -> String {
-    format!("res_{}_{}", ident(pkg), ident(res))
+    member_page("res", pkg, res)
 }
 
 fn probe_page(pkg: &str, name: &str) -> String {
-    if pkg.is_empty() {
-        format!("probe__{}", ident(name))
-    } else {
-        format!("probe_{}_{}", ident(pkg), ident(name))
-    }
+    member_page("probe", pkg, name)
 }
 
 fn gatherer_page(pkg: &str, g: &str) -> String {
-    format!("gath_{}_{}", ident(pkg), ident(g))
+    member_page("gath", pkg, g)
 }
 
 fn md_text(s: &str) -> String {
@@ -432,8 +428,8 @@ fn emit_index(w: &mut String, pb: &Playbook, pkg_only: bool) {
 fn emit_play(w: &mut String, pb: &Playbook, play: &Play) {
     let _ = writeln!(
         w,
-        "page play_{} {{ sites = [:main]  title = \"Play: {}\"",
-        ident(&play.name),
+        "page {} {{ sites = [:main]  title = \"Play: {}\"",
+        play_page(&play.name),
         esc(&play.name)
     );
     let _ = writeln!(w, "  h1 \"Play: {}\"", esc(&play.name));
@@ -545,8 +541,8 @@ fn emit_play(w: &mut String, pb: &Playbook, play: &Play) {
 fn emit_package(w: &mut String, pkg: &crate::model::Package) {
     let _ = writeln!(
         w,
-        "page pkg_{} {{ sites = [:main]  title = \"Package: {}\"",
-        ident(&pkg.name),
+        "page {} {{ sites = [:main]  title = \"Package: {}\"",
+        package_page(&pkg.name),
         esc(&pkg.name)
     );
     let _ = writeln!(w, "  h1 \"Package: {}\"", esc(&pkg.name));
@@ -623,9 +619,8 @@ fn emit_package(w: &mut String, pkg: &crate::model::Package) {
 fn emit_resource(w: &mut String, pkg: &str, res: &crate::model::ResourceDecl) {
     let _ = writeln!(
         w,
-        "page res_{}_{} {{ sites = [:main]  title = \"Resource: {}\"",
-        ident(pkg),
-        ident(&res.name),
+        "page {} {{ sites = [:main]  title = \"Resource: {}\"",
+        resource_page(pkg, &res.name),
         esc(&res.name)
     );
     let _ = writeln!(w, "  h1 \"Resource: {}\"", esc(&res.name));
@@ -799,9 +794,8 @@ fn emit_probe(w: &mut String, pkg: &str, p: &crate::model::ProbeDecl) {
 fn emit_gatherer(w: &mut String, pkg: &str, g: &crate::model::GathererDecl) {
     let _ = writeln!(
         w,
-        "page gath_{}_{} {{ sites = [:main]  title = \"Gatherer: {}\"",
-        ident(pkg),
-        ident(&g.name),
+        "page {} {{ sites = [:main]  title = \"Gatherer: {}\"",
+        gatherer_page(pkg, &g.name),
         esc(&g.name)
     );
     let _ = writeln!(w, "  h1 \"Gatherer: {}\"", esc(&g.name));
@@ -1038,6 +1032,8 @@ mod tests {
     fn page_ids_distinguish_package_boundaries() {
         for page in [resource_page, composite_page, probe_page, gatherer_page] {
             assert_ne!(page("a_b", "c"), page("a", "b_c"));
+            assert_ne!(page("a_b", "c"), page("0615f62", "c"));
+            assert_ne!(page("a", "b-c"), page("a", "b_c"));
         }
     }
 
