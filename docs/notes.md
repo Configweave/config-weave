@@ -319,6 +319,9 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
     `$CONFIG_WEAVE_STATE_DIR` overrides the root on either platform and
     selects the file form on Windows too, which is what makes the resource
     testable without touching the real machine.
+  - Before starting the script, `apply` tests a temporary write in the
+    record directory or opens the registry key with write access. It
+    recreates the directory if the script removed it.
   - It is keyed by `id` **alone**, never by the script's text: editing
     `run` does not run it again. That is the point of the resource rather
     than an oversight, so the record also stores a sha256 of what actually

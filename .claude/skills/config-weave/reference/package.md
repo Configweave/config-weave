@@ -391,6 +391,8 @@ Under PowerShell, end the guard with an explicit `exit 0` / `exit 1`: a script-l
 
 Runs `run` once per host and records that it ran. `check` reports `AlreadyConfigured` when the record exists. The record is keyed by `id` alone: editing `run` does not run it again, changing `id` does. The record stores an ISO timestamp and a sha256 of the script text, for forensics only. `apply` writes the record before reporting `RebootRequired`, so a reboot cannot cause a second run. A non-zero exit not listed in `reboot_on` fails the step and writes no record.
 
+Before starting the script, `apply` tests a temporary write in the record directory or opens the registry key with write access. If the script removes the directory, `apply` recreates it before saving the record.
+
 | Platform | Record location |
 | --- | --- |
 | Linux and macOS | file `/var/lib/config-weave/once/<id>` |

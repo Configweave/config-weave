@@ -92,6 +92,8 @@ fn record(params: Value) -> Result[unit, string] {
     let digest = hash::sha256(lib::param_str(params, "run", ""))
     let stamp = time::format_iso(time::now_unix()) + " sha256=" + digest + "\n"
     if let Some(root) = state_root() {
+        // The script may have removed the directory since prepare_record.
+        fs::mkdir(path::join(root, "once"))?
         return fs::write(stamp_path(root, id), stamp)
     }
     registry::write(registry_key(), id, Value::String(stamp.trim()), "sz")
