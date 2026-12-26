@@ -893,6 +893,12 @@ The decision and the rejected alternatives are ADR 0002
   property map host-side — scripts never touch enumerators.
 - The step DAG renders as a wdoc `diagram { layout = :layered }` of
   flowchart `process` shapes with `:flow` connections.
+- Generated page IDs use a leading `0` and hex bytes for names containing
+  punctuation or starting with `0`. Underscores stay readable except in
+  the package part of a member page, where they would hide the boundary
+  between the package and member names.
+- Generated examples fold multiline parameter descriptions into a
+  single line so each description stays inside its `//` comment.
 - `config-weave docs` does **not** embed WCL's renderer. It emits the wdoc
   source (`<out>/_weave_docs.wcl`) and shells out to the `wcl` CLI
   (`wcl wdoc build <src> --out <dir>`) — so the binary defers to the
@@ -1019,7 +1025,9 @@ below). Bindings fixed here:
   every 3s until it exits 0; past `ready_timeout` (default 300s) the test
   is an **error** — "the instance did not become ready", with the last
   exit code and output tail — never a failure, since no assertion was
-  ever reached. A transport failure counts as one more failed attempt.
+  ever reached. Each command and retry pause is limited to the time
+  remaining, including when the vmlab CLI hangs. A transport failure
+  counts as one more failed attempt.
   It is per test (grouped tests each run their own) and comes after the
   steady-agent wait, so it judges the *workload* (a service started, a
   first-boot task finished), not the agent. Verified on
@@ -1229,8 +1237,12 @@ below). Bindings fixed here:
   rendering is schema-driven: a top-level string prop for a param the
   resource (or composite) declares `type = "symbol"` renders as `:name`,
   and one that is not a WCL identifier is refused host-side rather than
-  emitted as WCL that fails to parse in the guest. Nested values and
-  every other param render as before.
+  emitted as WCL that fails to parse in the guest. Maps and lists render
+  recursively, preserving null values. WCL record literals require at
+  least one field, and each key must be a WCL identifier that is not a
+  reserved word. The host rejects empty maps and invalid keys anywhere
+  inside a property value. An empty map or null passed as `props` itself
+  produces an empty properties block.
   `machine.apply(dir)`/`check(dir)` stage an authored playbook dir whole
   and run **its only play** — `config-weave apply|check` require `<PLAY>`,
   and until 2026-10 the run omitted it, so neither method could
