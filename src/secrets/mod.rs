@@ -7,11 +7,13 @@
 //! at evaluation with a password from the environment, stdin or a file.
 //! A call still holding a plaintext is a validation error, so an
 //! un-encrypted secret cannot be run — or committed — by accident.
+//! All of this holds for `playbook.wcl` and every file it imports.
 //!
-//! Layout: [`crypto`] is the blob format, [`scan`] finds call sites,
-//! [`rewrite`] edits them in place, [`password`] resolves the password,
-//! [`env`] registers the WCL builtin, [`varfile`] loads `--secret-var-file`,
-//! and [`redact`] keeps decrypted and caller-marked values out of output.
+//! Layout: [`crypto`] is the blob format, [`sources`] finds the files,
+//! [`scan`] finds the call sites in one, [`rewrite`] edits them in place,
+//! [`password`] resolves the password, [`env`] registers the WCL builtin,
+//! [`varfile`] loads `--secret-var-file`, and [`redact`] keeps decrypted
+//! and caller-marked values out of output.
 
 pub mod crypto;
 pub mod env;
@@ -19,80 +21,65 @@ pub mod password;
 pub mod redact;
 pub mod rewrite;
 pub mod scan;
+pub mod sources;
 pub mod varfile;
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
+
+use wcl_lang::ast::Span;
 
 use crate::diag::{Diag, wcl_span};
 
 pub use env::SecretCtx;
 pub use password::PasswordArgs;
 pub use scan::{SecretCall, State};
+pub use sources::SourceFile;
 pub use varfile::load_secret_var_file;
-
-/// Read and scan `<dir>/playbook.wcl`.
-fn open_playbook(dir: &Path) -> Result<(PathBuf, String, Vec<SecretCall>), Vec<Diag>> {
-    let path = dir.join("playbook.wcl");
-    let source = std::fs::read_to_string(&path)
-        .map_err(|e| vec![Diag::bare(format!("cannot read {}: {e}", path.display()))])?;
-    let calls = scan::scan_source(&source, &path.display().to_string())
-        .map_err(|e| vec![Diag::from_parse(e)])?;
-    Ok((path, source, calls))
-}
 
 /// Diagnostics for `secret()` calls that a run cannot proceed with: a
 /// value still in the clear, or a call this feature cannot rewrite.
 ///
 /// Called from `engine::validate`, which is the gate `check`, `apply`,
 /// `validate`, `test` and `docs` all share.
-pub fn validate_calls(source: &str, path: &Path, calls: &[SecretCall]) -> Vec<Diag> {
-    calls
+pub fn validate_calls(file: &SourceFile) -> Vec<Diag> {
+    file.calls
         .iter()
         .filter_map(|c| match &c.state {
             State::Encrypted(_) => None,
-            State::Plaintext(_) => Some(Diag::spanned(
+            State::Plaintext(_) => Some(file.diag(
+                c,
                 "this secret has not been encrypted yet",
                 "run `config-weave secrets encrypt` to encrypt it in place",
-                path,
-                source,
-                wcl_span(c.span),
             )),
-            State::Invalid(why) => Some(Diag::spanned(
-                why.clone(),
-                "unsupported secret() call",
-                path,
-                source,
-                wcl_span(c.span),
-            )),
+            State::Invalid(why) => Some(file.diag(c, why.clone(), "unsupported secret() call")),
         })
         .collect()
 }
 
-/// Reject `secret()` outside `playbook.wcl`. Packages are distributed via
-/// git and shared across playbooks, so a package-local secret would be
-/// encrypted under a password its consumers do not have.
-pub fn reject_calls(source: &str, path: &Path, calls: &[SecretCall], why: &str) -> Vec<Diag> {
-    calls
+/// Reject `secret()` in a package or a file it imports. Packages are
+/// distributed via git and shared across playbooks, so a package-local
+/// secret would be encrypted under a password its consumers do not have.
+pub fn reject_calls(file: &SourceFile, why: &str) -> Vec<Diag> {
+    file.calls
         .iter()
         .map(|c| {
-            Diag::spanned(
+            file.diag(
+                c,
                 format!("secret() is not allowed here — {why}"),
                 "move this value to the playbook's `vars` block",
-                path,
-                source,
-                wcl_span(c.span),
             )
         })
         .collect()
 }
 
-/// True when the source has at least one `secret()` call, i.e. a run needs
+/// True when any file has at least one `secret()` call, i.e. a run needs
 /// a password. A playbook without secrets never asks for one.
-pub fn needs_password(calls: &[SecretCall]) -> bool {
-    !calls.is_empty()
+pub fn needs_password(files: &[SourceFile]) -> bool {
+    files.iter().any(|f| !f.calls.is_empty())
 }
 
-/// Decrypt every encrypted value, returning the plaintexts in call order.
+/// Decrypt every encrypted value, returning the plaintexts in the order
+/// of [`encrypted`].
 ///
 /// A run does this **up front** rather than leaving it to the evaluator.
 /// WCL is lazy, so a secret that no step happens to reference is never
@@ -102,127 +89,178 @@ pub fn needs_password(calls: &[SecretCall]) -> bool {
 /// plaintext with the redactor, so scrubbing covers values a script
 /// obtained by some route other than a property.
 pub fn unlock_all(
-    source: &str,
-    path: &Path,
-    calls: &[SecretCall],
+    files: &[SourceFile],
     ctx: &SecretCtx,
     on_mismatch: &str,
 ) -> Result<Vec<String>, Vec<Diag>> {
-    let mut out = Vec::new();
-    for call in calls {
-        let State::Encrypted(blob) = &call.state else {
-            continue;
-        };
-        match ctx.decrypt(blob) {
-            Ok(v) => out.push(v),
-            Err(e) => {
-                return Err(vec![Diag::spanned(
-                    format!("cannot decrypt this value: {e}"),
-                    on_mismatch,
-                    path,
-                    source,
-                    wcl_span(call.span),
-                )]);
-            }
-        }
+    encrypted(files)
+        .map(|(at, call, blob)| {
+            ctx.decrypt(blob).map_err(|e| {
+                vec![files[at].diag(call, format!("cannot decrypt this value: {e}"), on_mismatch)]
+            })
+        })
+        .collect()
+}
+
+/// Every encrypted call: the index of its file, the call, and its blob.
+fn encrypted(files: &[SourceFile]) -> impl Iterator<Item = (usize, &SecretCall, &str)> {
+    all_calls(files).filter_map(|(at, c)| match &c.state {
+        State::Encrypted(blob) => Some((at, c, blob.as_str())),
+        _ => None,
+    })
+}
+
+/// Every call still in the clear: the index of its file, the call, and
+/// its value.
+fn plaintext(files: &[SourceFile]) -> impl Iterator<Item = (usize, &SecretCall, &str)> {
+    all_calls(files).filter_map(|(at, c)| match &c.state {
+        State::Plaintext(value) => Some((at, c, value.as_str())),
+        _ => None,
+    })
+}
+
+fn all_calls(files: &[SourceFile]) -> impl Iterator<Item = (usize, &SecretCall)> {
+    files
+        .iter()
+        .enumerate()
+        .flat_map(|(at, f)| f.calls.iter().map(move |c| (at, c)))
+}
+
+impl SourceFile {
+    fn diag(&self, call: &SecretCall, message: impl Into<String>, label: &str) -> Diag {
+        Diag::spanned(
+            message,
+            label,
+            &self.path,
+            &self.source,
+            wcl_span(call.span),
+        )
     }
-    Ok(out)
 }
 
 // ---------------------------------------------------------------------
 // `config-weave secrets …`
 // ---------------------------------------------------------------------
 
-/// Everything the three subcommands share: reject unrewritable calls, and
-/// prove the password against every value already encrypted.
+/// The playbook's files, as the three subcommands share them.
 struct Session {
-    path: PathBuf,
-    source: String,
-    calls: Vec<SecretCall>,
+    /// `playbook.wcl` first, then the files it imports.
+    files: Vec<SourceFile>,
 }
 
+/// One call to rewrite: the index of its file, the span, the new text.
+type Edit = (usize, Span, String);
+
 impl Session {
+    /// Read `<dir>/playbook.wcl` and its imports. A file that cannot be
+    /// read, or a call that cannot be rewritten, ends the command here,
+    /// before anything is written.
     fn open(dir: &Path) -> Result<Session, Vec<Diag>> {
-        let (path, source, calls) = open_playbook(dir)?;
-        let invalid: Vec<Diag> = calls
+        let path = dir.join("playbook.wcl");
+        let source = std::fs::read_to_string(&path)
+            .map_err(|e| vec![Diag::bare(format!("cannot read {}: {e}", path.display()))])?;
+        let files = sources::collect(&path, &source).complete()?;
+        let invalid: Vec<Diag> = files
             .iter()
-            .filter_map(|c| match &c.state {
-                State::Invalid(why) => Some(Diag::spanned(
-                    why.clone(),
-                    "unsupported secret() call",
-                    &path,
-                    &source,
-                    wcl_span(c.span),
-                )),
+            .flat_map(|f| f.calls.iter().map(move |c| (f, c)))
+            .filter_map(|(f, c)| match &c.state {
+                State::Invalid(why) => Some(f.diag(c, why.clone(), "unsupported secret() call")),
                 _ => None,
             })
             .collect();
-        if !invalid.is_empty() {
-            return Err(invalid);
+        if invalid.is_empty() {
+            Ok(Session { files })
+        } else {
+            Err(invalid)
         }
-        Ok(Session {
-            path,
-            source,
-            calls,
-        })
     }
 
-    fn encrypted(&self) -> impl Iterator<Item = (&SecretCall, &String)> {
-        self.calls.iter().filter_map(|c| match &c.state {
-            State::Encrypted(b) => Some((c, b)),
-            _ => None,
-        })
-    }
-
-    fn plaintext(&self) -> impl Iterator<Item = (&SecretCall, &String)> {
-        self.calls.iter().filter_map(|c| match &c.state {
-            State::Plaintext(p) => Some((c, p)),
-            _ => None,
-        })
+    /// The playbook as a message names it.
+    fn name(&self) -> String {
+        let root = self.files[0].path.display();
+        match self.files.len() - 1 {
+            0 => root.to_string(),
+            1 => format!("{root} and the file it imports"),
+            n => format!("{root} and the {n} files it imports"),
+        }
     }
 
     /// Decrypt every already-encrypted value. This *is* the "same
     /// password" rule: a new secret can only be added to a playbook by
     /// someone who can already read the ones in it.
     fn unlock_all(&self, ctx: &SecretCtx, on_mismatch: &str) -> Result<Vec<String>, Vec<Diag>> {
-        unlock_all(&self.source, &self.path, &self.calls, ctx, on_mismatch)
+        unlock_all(&self.files, ctx, on_mismatch)
     }
 
-    /// The salt to keep using, so one file needs one Argon2 pass.
+    /// The salt to keep using, so one playbook needs one Argon2 pass.
     fn existing_salt(&self) -> Option<crypto::Salt> {
-        self.encrypted()
-            .find_map(|(_, b)| crypto::blob_salt(b).ok())
+        encrypted(&self.files).find_map(|(_, _, b)| crypto::blob_salt(b).ok())
     }
 
-    fn commit(&self, edits: Vec<(wcl_lang::ast::Span, String)>) -> Result<(), Vec<Diag>> {
-        let name = self.path.display().to_string();
-        let out = rewrite::splice(&self.source, &edits, &name).map_err(|d| vec![d])?;
-        rewrite::write_atomic(&self.path, &out).map_err(|d| vec![d])
+    /// Write every edited file, and report one line for each: its path
+    /// and `describe` of its number of edits.
+    fn commit(
+        &self,
+        edits: Vec<Edit>,
+        describe: impl Fn(usize) -> String,
+    ) -> Result<String, Vec<Diag>> {
+        let mut rewrites = Vec::new();
+        let mut report = Vec::new();
+        for (at, file) in self.files.iter().enumerate() {
+            let own: Vec<(Span, String)> = edits
+                .iter()
+                .filter(|(i, _, _)| *i == at)
+                .map(|(_, span, text)| (*span, text.clone()))
+                .collect();
+            if own.is_empty() {
+                continue;
+            }
+            let name = file.path.display().to_string();
+            rewrites.push(rewrite::Rewrite {
+                path: &file.path,
+                old: &file.source,
+                new: rewrite::splice(&file.source, &own, &name).map_err(|d| vec![d])?,
+            });
+            report.push(format!("{name}: {}", describe(own.len())));
+        }
+        rewrite::write_all(&rewrites).map_err(|d| vec![d])?;
+        Ok(report.join("\n"))
     }
+}
+
+/// The edit that puts `value`, encrypted, into the call at `span`.
+fn seal_edit(
+    ctx: &SecretCtx,
+    salt: &crypto::Salt,
+    (at, span, value): (usize, Span, &str),
+) -> Result<Edit, Vec<Diag>> {
+    let blob = ctx
+        .encrypt(salt, value)
+        .map_err(|e| vec![Diag::bare(format!("cannot encrypt: {e}"))])?;
+    Ok((at, span, rewrite::render_call(&blob)))
 }
 
 /// `config-weave secrets encrypt` — encrypt every plaintext `secret()` in
 /// place, after proving the password against the values already there.
 pub fn encrypt(dir: &Path, args: &PasswordArgs) -> Result<String, Vec<Diag>> {
     let s = Session::open(dir)?;
-    if s.calls.is_empty() {
-        return Ok(format!("no secret() values in {}", s.path.display()));
+    if !needs_password(&s.files) {
+        return Ok(format!("no secret() values in {}", s.name()));
     }
 
     let password = args.resolve().map_err(|d| vec![d])?;
     let ctx = SecretCtx::new(password);
-    s.unlock_all(
+    let verified = s.unlock_all(
         &ctx,
         "the password does not match the values already encrypted here — \
          use `config-weave secrets rekey` to change the password",
     )?;
 
-    let plaintext: Vec<(&SecretCall, &String)> = s.plaintext().collect();
-    if plaintext.is_empty() {
+    if plaintext(&s.files).next().is_none() {
         return Ok(format!(
             "{}: all {} secret(s) already encrypted; password verified",
-            s.path.display(),
-            s.calls.len()
+            s.name(),
+            verified.len()
         ));
     }
 
@@ -230,46 +268,31 @@ pub fn encrypt(dir: &Path, args: &PasswordArgs) -> Result<String, Vec<Diag>> {
         Some(salt) => salt,
         None => crypto::random_salt().map_err(|e| vec![Diag::bare(e)])?,
     };
-
-    let mut edits = Vec::new();
-    for (call, value) in &plaintext {
-        let blob = ctx
-            .encrypt(&salt, value)
-            .map_err(|e| vec![Diag::bare(format!("cannot encrypt: {e}"))])?;
-        edits.push((call.span, rewrite::render_call(&blob)));
-    }
-    let n = edits.len();
-    s.commit(edits)?;
-    Ok(format!("{}: encrypted {n} secret(s)", s.path.display()))
+    let edits = plaintext(&s.files)
+        .map(|(at, call, value)| seal_edit(&ctx, &salt, (at, call.span, value)))
+        .collect::<Result<Vec<_>, _>>()?;
+    s.commit(edits, |n| format!("encrypted {n} secret(s)"))
 }
 
 /// `config-weave secrets decrypt` — put the plaintext back so a value can
 /// be edited. Leaves already-plaintext calls alone.
 pub fn decrypt(dir: &Path, args: &PasswordArgs) -> Result<String, Vec<Diag>> {
     let s = Session::open(dir)?;
-    let encrypted: Vec<(&SecretCall, &String)> = s.encrypted().collect();
-    if encrypted.is_empty() {
-        return Ok(format!(
-            "no encrypted secret() values in {}",
-            s.path.display()
-        ));
+    if encrypted(&s.files).next().is_none() {
+        return Ok(format!("no encrypted secret() values in {}", s.name()));
     }
 
     let password = args.resolve().map_err(|d| vec![d])?;
     let ctx = SecretCtx::new(password);
     let plaintexts = s.unlock_all(&ctx, "wrong password")?;
 
-    let edits: Vec<_> = encrypted
-        .iter()
+    let edits = encrypted(&s.files)
         .zip(&plaintexts)
-        .map(|((call, _), value)| (call.span, rewrite::render_call(value)))
+        .map(|((at, call, _), value)| (at, call.span, rewrite::render_call(value)))
         .collect();
-    let n = edits.len();
-    s.commit(edits)?;
-    Ok(format!(
-        "{}: decrypted {n} secret(s) — they are now in the clear on disk",
-        s.path.display()
-    ))
+    s.commit(edits, |n| {
+        format!("decrypted {n} secret(s) — they are now in the clear on disk")
+    })
 }
 
 /// `config-weave secrets rekey` — change the password. Re-encrypts every
@@ -281,40 +304,29 @@ pub fn rekey(
     new_file: Option<&Path>,
 ) -> Result<String, Vec<Diag>> {
     let s = Session::open(dir)?;
-    if s.calls.is_empty() {
-        return Ok(format!("no secret() values in {}", s.path.display()));
+    if !needs_password(&s.files) {
+        return Ok(format!("no secret() values in {}", s.name()));
     }
 
     let new_password = password::resolve_new(new_file).map_err(|d| vec![d])?;
 
     // Only ask for the old password when there is something to unlock.
-    let encrypted: Vec<(&SecretCall, &String)> = s.encrypted().collect();
-    let mut values: Vec<(wcl_lang::ast::Span, String)> = Vec::new();
-    if !encrypted.is_empty() {
+    let old_values = if encrypted(&s.files).next().is_none() {
+        Vec::new()
+    } else {
         let old = args.resolve().map_err(|d| vec![d])?;
-        let old_ctx = SecretCtx::new(old);
-        let plaintexts = s.unlock_all(&old_ctx, "wrong old password")?;
-        for ((call, _), value) in encrypted.iter().zip(plaintexts) {
-            values.push((call.span, value));
-        }
-    }
-    for (call, value) in s.plaintext() {
-        values.push((call.span, value.clone()));
-    }
+        s.unlock_all(&SecretCtx::new(old), "wrong old password")?
+    };
 
     let salt = crypto::random_salt().map_err(|e| vec![Diag::bare(e)])?;
     let new_ctx = SecretCtx::new(new_password);
-    let mut edits = Vec::new();
-    for (span, value) in &values {
-        let blob = new_ctx
-            .encrypt(&salt, value)
-            .map_err(|e| vec![Diag::bare(format!("cannot encrypt: {e}"))])?;
-        edits.push((*span, rewrite::render_call(&blob)));
-    }
-    let n = edits.len();
-    s.commit(edits)?;
-    Ok(format!(
-        "{}: re-encrypted {n} secret(s) under the new password",
-        s.path.display()
-    ))
+    let edits = encrypted(&s.files)
+        .zip(&old_values)
+        .map(|((at, call, _), value)| (at, call.span, value.as_str()))
+        .chain(plaintext(&s.files).map(|(at, call, value)| (at, call.span, value)))
+        .map(|value| seal_edit(&new_ctx, &salt, value))
+        .collect::<Result<Vec<_>, _>>()?;
+    s.commit(edits, |n| {
+        format!("re-encrypted {n} secret(s) under the new password")
+    })
 }

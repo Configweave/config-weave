@@ -123,8 +123,8 @@ windows 0.6x.
 
 ## Encrypted values (`secret("…")` — post-v1 extension)
 
-Password-encrypted values live **in** `playbook.wcl`, encrypted in place
-by a CLI command. Bindings fixed here:
+Password-encrypted values live **in** `playbook.wcl` and the files it
+imports, encrypted in place by a CLI command. Bindings fixed here:
 
 - **A builtin, not a block.** `secret("…")` is a WCL `Environment`
   builtin registered next to `__weave_var`, so it works anywhere an
@@ -135,17 +135,34 @@ by a CLI command. Bindings fixed here:
   managed-kind entry. A dedicated `secret "name" { … }` block was the
   alternative and would have been simpler to validate, but it would have
   confined secrets to named variables.
-- **Two resolver modes.** `model::load` registers a *locked* builtin
-  returning an empty `utf8`; the run path registers an *unlocked* one that
-  decrypts. The placeholder exists so `check_params` can type-check a
-  secret as the string it always is without a password — which is what
-  keeps `validate` and `docs` password-free. Whether a value is actually
-  encrypted is never decided by evaluation: that is a separate syntactic
-  scan (`secrets::scan`) over the `parse_for_edit` AST, so the
-  "not encrypted yet" error needs no key. Every `match` in that walker is
-  exhaustive with no `_` arm — a new `wcl_lang` AST variant must break the
-  build rather than silently hide a call site, which would be committed in
-  the clear.
+- **Every imported file counts.** WCL splices an imported file into the
+  document, so a `secret()` in one evaluates like any other. Validation,
+  unlocking and `secrets encrypt|decrypt|rekey` take their files from one
+  walker, `secrets::sources`, which follows quoted imports at any depth, at
+  the top level or inside a block, and visits each file once by canonical
+  path. It is syntactic, so it works on a playbook that does not validate.
+  Paths are resolved by WCL itself: the walker opens a document that holds
+  one import, with a loader that serves empty files, and reads
+  `imported_paths()`, so patterns (`"./conf/*.wcl"`) agree with the run. A
+  file that cannot be read or parsed stops the caller, because it could hold
+  a secret. The rewrites stage every temp file before the first rename and
+  put the old text back if a later rename fails: a rekey that stopped
+  halfway would leave a playbook that no one password opens.
+- **Two resolver modes.** `model::load`, and a run whose playbook has no
+  secrets, register a *locked* builtin; a run with a password registers an
+  *unlocked* one that decrypts. Evaluating a locked `secret()` is an error,
+  never a stand-in value, so a call the scan missed stops the run instead of
+  passing `""` to a resource. The loader treats that error in a property or
+  param like an unresolved variable and defers it to run time, which keeps
+  `validate` and `docs` password-free. The one exception is a value that is
+  nothing but a `secret()` call: `static_value` type-checks it as a string.
+  A field the loader keeps (a label, a `description`, an `arg` or `param`
+  `default`) reports the error, because its value could never be right.
+  Whether a value is actually encrypted is never decided by evaluation: that
+  is a separate syntactic scan (`secrets::scan`) over the `parse_for_edit`
+  AST, so the "not encrypted yet" error needs no key. A new `wcl_lang` AST
+  variant must be reviewed in that walker, or it could hide a call site,
+  which would be committed in the clear.
 - **Blob format.** `CWENC1.<b64url salt>.<b64url nonce>.<b64url ct||tag>`,
   Argon2id (m=19456 KiB, t=2, p=1 — OWASP's minimum, deliberately light
   because derivation also runs in testlab containers) into
@@ -154,13 +171,13 @@ by a CLI command. Bindings fixed here:
   `config-weave/secret/v1`, **not** the variable's name: binding a blob to
   its name would turn "you renamed a variable" into an indistinguishable
   "wrong password", and an AEAD failure carries no detail to tell them
-  apart. The salt is carried per blob but *reused across a file*, so one
-  playbook derives one key however many secrets it has.
+  apart. The salt is carried per blob but *reused across the playbook and its
+  imports*, so one playbook derives one key however many secrets it has.
 - **"Same password" is the AEAD, not a stored verifier.**
   `secrets encrypt` decrypts every already-encrypted value before writing
   anything; any failure aborts and points at `secrets rekey`. So a new
   secret can only be added by someone who can already read the ones in the
-  file, and no separate salt/verifier header is needed. `rekey` decrypts
+  playbook, and no separate salt/verifier header is needed. `rekey` decrypts
   with the old password, mints a fresh salt, and re-encrypts everything —
   sweeping up any still-plaintext calls in the same pass.
 - **Splice, don't reformat.** The rewrite replaces the byte span of the
@@ -183,7 +200,8 @@ by a CLI command. Bindings fixed here:
   a clean, successful run and only bite later, when some other step began
   using the value. Doing it eagerly also warms the key cache and registers
   every plaintext with the redactor.
-- **Playbook-only.** `secret()` in a `package.wcl` is a validation error:
+- **Playbook-only.** `secret()` in a `package.wcl`, or in a file one
+  imports, is a validation error:
   packages are shared and distributed via git, so a package cannot hold a
   value encrypted under one playbook's password. That also covers `test`
   and `scenario` blocks, which live in packages and run in disposable

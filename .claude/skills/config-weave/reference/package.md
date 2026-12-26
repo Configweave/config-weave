@@ -33,7 +33,7 @@ my-playbook/
 | Helper exports | Only the entry script exports entry points; a helper cannot supply `check` or `apply` |
 | Validation | `config-weave validate` compiles every `lib/*.ws`, imported or not |
 | Qualified names | A playbook refers to `core.file_present`, `core.os_info`, `core.site` |
-| `secret()` | A validation error anywhere in a package; packages hold no playbook-specific values |
+| `secret()` | A validation error anywhere in a package or in a file it imports; packages hold no playbook-specific values |
 
 ## Minimal complete package
 
@@ -346,7 +346,7 @@ This is the whole set.
 | `exclusive` | At most one step of this resource type runs at a time. Steps of other resources continue. The package-manager lock case. |
 | `global` | The step runs alone. The scheduler drains every in-flight step, runs this one, then resumes. The reboot or kernel-update case. |
 
-Tighten-only rule: a step may declare a class tighter than its resource (`parallel` < `exclusive` < `global`), and an invocation's class tightens every step of a composite body, but a step declaring a looser class than its resource fails validation. Declare the loosest correct class on the resource, because a resource defaulting to `exclusive` can never run two unrelated instances at once. A step whose script touches a shared lock declares `concurrency = "exclusive"` on the step. The scheduler honours the class for every step of the resource; a play with `parallel = false` runs in declaration order instead.
+Tighten-only rule: a step may declare a class tighter than its resource (`parallel` < `exclusive` < `global`), and an invocation's class tightens every step of a composite body, nested composites included, but a step declaring a looser class than its resource fails validation. Declare the loosest correct class on the resource, because a resource defaulting to `exclusive` can never run two unrelated instances at once. A step whose script touches a shared lock declares `concurrency = "exclusive"` on the step. The scheduler honours the class for every step of the resource; a play with `parallel = false` runs in declaration order instead.
 
 ### Lock groups
 
@@ -474,5 +474,5 @@ Default repository: when `pkg add` or `pkg search` runs with no repository regis
 - `weave.command` is a probe: `resource = "weave.command"` is a validation error; use `wait_for`.
 - A probe's name cannot repeat a resource's or composite's name in the same package.
 - `weave.execute_once` ignores edits to `run`; change `id` to run again, and set `$CONFIG_WEAVE_STATE_DIR` to test without touching `/var/lib` or the registry.
-- A `secret()` call in a package is a validation error; secrets belong in the playbook.
+- A `secret()` call in a package, or in a file it imports, is a validation error; secrets belong in the playbook.
 - Local edits inside an installed `pkgs/<name>/` are overwritten by `pkg update`.
