@@ -72,6 +72,18 @@ fn already_ran(params: Value) -> Result[bool, string] {
     Ok(false)
 }
 
+// Check storage before the script can have side effects. Never use the
+// record itself as a probe: its existence means the script succeeded.
+fn prepare_record() -> Result[unit, string] {
+    if let Some(root) = state_root() {
+        let dir = path::join(root, "once")
+        fs::mkdir(dir)?
+        return fs::probe_write(dir)
+    }
+    // create_key requests write access even if the key already exists.
+    registry::create_key(registry_key())
+}
+
 // Recorded after the script succeeds: when it ran, and the digest of what
 // ran, so a later "why does this host look like that?" has something to go
 // on even though the digest never gates anything.
@@ -80,11 +92,8 @@ fn record(params: Value) -> Result[unit, string] {
     let digest = hash::sha256(lib::param_str(params, "run", ""))
     let stamp = time::format_iso(time::now_unix()) + " sha256=" + digest + "\n"
     if let Some(root) = state_root() {
-        let dir = path::join(root, "once")
-        fs::mkdir(dir)?
         return fs::write(stamp_path(root, id), stamp)
     }
-    registry::create_key(registry_key())?
     registry::write(registry_key(), id, Value::String(stamp.trim()), "sz")
 }
 
@@ -94,6 +103,7 @@ fn check(params: Value) -> Result[CheckResult, string] {
 }
 
 fn apply(params: Value) -> Result[ApplyResult, string] {
+    prepare_record()?
     let out = lib::run_script(params, lib::param_str(params, "run", ""))?
     let reboot = lib::is_reboot_code(params, out.code)
     if !out.success && !reboot {
