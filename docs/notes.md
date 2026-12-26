@@ -1229,8 +1229,9 @@ below). Bindings fixed here:
   rendering is schema-driven: a top-level string prop for a param the
   resource (or composite) declares `type = "symbol"` renders as `:name`,
   and one that is not a WCL identifier is refused host-side rather than
-  emitted as WCL that fails to parse in the guest. Nested values and
-  every other param render as before.
+  emitted as WCL that fails to parse in the guest. Maps and lists render
+  recursively, preserving null values. A null `props` argument still
+  produces an empty properties block.
   `machine.apply(dir)`/`check(dir)` stage an authored playbook dir whole
   and run **its only play** — `config-weave apply|check` require `<PLAY>`,
   and until 2026-10 the run omitted it, so neither method could

@@ -420,9 +420,8 @@ pub fn synthesize_gather(pb: &Playbook, package: &str) -> Result<SynthesizedTest
     Ok(SynthesizedTest { dir })
 }
 
-/// Render a wscript map value as a WCL `properties { … }` block. Resource
-/// params are scalars (string/int/float/bool); anything else is rendered
-/// as a string for a best-effort pass. A top-level string for a key named
+/// Render a wscript map value as a WCL `properties { … }` block.
+/// A top-level string for a key named
 /// in `symbols` (the resource's symbol-typed params) renders as `:name`.
 fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<String, Diag> {
     use wscript_std::DynValue;
@@ -470,7 +469,18 @@ fn render_value(v: &wscript_std::DynValue) -> String {
             let parts: Vec<String> = items.iter().map(render_value).collect();
             format!("[{}]", parts.join(", "))
         }
-        other => format!("\"{other:?}\""),
+        DynValue::Null => "none".into(),
+        DynValue::Map(entries) => {
+            let mut fields = entries
+                .iter()
+                .map(|(key, value)| {
+                    let key = serde_json::to_string(key).expect("string key");
+                    format!("{key}: {}", render_value(value))
+                })
+                .collect::<Vec<_>>();
+            fields.sort();
+            format!("{{{}}}", fields.join(", "))
+        }
     }
 }
 
@@ -530,9 +540,9 @@ mod tests {
         let src = render_value(&map);
         let expr = wcl_lang::parse_expr(&src, "test.wcl").unwrap();
         let doc = wcl_lang::Document::open("", "test.wcl").unwrap();
-        doc.eval_expr(&expr).unwrap();
-        assert_eq!(src, r#"{"a-b": [null]}"#);
-        assert_eq!(render_value(&DynValue::Null), "null");
+        let value = doc.eval_expr(&expr).unwrap();
+        assert_eq!(crate::convert::wcl_to_dyn(&value).unwrap(), map);
+        assert_eq!(render_value(&DynValue::Null), "none");
     }
 
     /// The synthesized directory must itself pass the full validation
