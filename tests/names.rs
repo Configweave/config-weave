@@ -73,12 +73,15 @@ fn playbook_with(body: &str, package_extra: &str) -> tempfile::TempDir {
         r#"use value
 use fs
 
-fn gather(params: Value) -> Value {
-    let mut tool = ""
-    if let Some(v) = params.get("tool") {
-        if let Some(s) = v.as_string() { tool = s }
+fn p(params: Value, key: string) -> string {
+    if let Some(v) = params.get(key) {
+        if let Some(s) = v.as_string() { return s }
     }
-    if fs::exists(tool) {
+    ""
+}
+
+fn gather(params: Value) -> Value {
+    if fs::exists(p(params, "tool")) {
         return Value::Map(#{"family": Value::String("linux"), "version": Value::String("1.2")})
     }
     Value::Map(#{"family": Value::String("linux")})
