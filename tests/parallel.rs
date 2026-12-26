@@ -351,6 +351,75 @@ fn step_level_tightening() {
     );
 }
 
+/// Run a play that invokes a composite nested in a composite beside two
+/// free steps, with `outer` on the playbook's step and `inner` on the step
+/// that invokes the nested composite. Returns the witness samples of the
+/// two innermost steps.
+fn nested_composite_samples(outer: &str, inner: &str) -> [i64; 2] {
+    let dir = tempfile::tempdir().unwrap();
+    let witness = dir.path().join("witness");
+    write_playbook(dir.path(), &witness);
+    std::fs::write(
+        dir.path().join("playbook.wcl"),
+        format!(
+            r#"playbook "Parallel" {{
+  description = "Concurrency class behaviour"
+  version = "0.1.0"
+
+  composite "inner" {{
+    description = "two parallel steps"
+{}{}  }}
+
+  composite "outer" {{
+    description = "invokes the inner composite"
+    step "nested" {{
+      description = "the nested invocation"
+      resource = "inner"
+      {inner}
+    }}
+  }}
+
+  play "nested" {{
+    description = "a nested composite beside free steps"
+{}    step "block" {{
+      description = "the outer invocation"
+      resource = "outer"
+      {outer}
+    }}
+{}  }}
+}}
+"#,
+            free_step("n1", &witness),
+            free_step("n2", &witness),
+            free_step("f1", &witness),
+            free_step("f2", &witness),
+        ),
+    )
+    .unwrap();
+
+    let (code, stdout, stderr) = run_in(dir.path(), &["apply", ".", "nested", "--jobs", "8"]);
+    assert_eq!(code, 0, "stdout: {stdout}\nstderr: {stderr}");
+    ["n1", "n2"].map(|id| sample(&witness, id))
+}
+
+/// A nested composite step cannot loosen the class of the invocation
+/// around it: `parallel` inside `global` stays global.
+#[test]
+fn a_nested_composite_keeps_the_stricter_outer_class() {
+    let samples =
+        nested_composite_samples(r#"concurrency = "global""#, r#"concurrency = "parallel""#);
+    assert_eq!(samples, [1, 1], "a nested step overlapped");
+}
+
+/// The other direction: the nested step's own stricter class survives a
+/// looser one on the outer invocation.
+#[test]
+fn a_nested_composite_keeps_the_stricter_inner_class() {
+    let samples =
+        nested_composite_samples(r#"concurrency = "parallel""#, r#"concurrency = "global""#);
+    assert_eq!(samples, [1, 1], "a nested step overlapped");
+}
+
 /// play parallel = false forces sequential execution even with --jobs 8.
 #[test]
 fn play_level_sequential() {

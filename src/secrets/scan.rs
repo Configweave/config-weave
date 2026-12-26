@@ -51,8 +51,21 @@ pub fn scan(src: &Source) -> Vec<SecretCall> {
 }
 
 /// Parse and scan a source string.
+#[cfg(test)]
 pub fn scan_source(source: &str, name: &str) -> Result<Vec<SecretCall>, wcl_lang::ParseError> {
     Ok(scan(&wcl_lang::parse_for_edit(source, name.to_string())?))
+}
+
+/// Whether `field`, the text of one `name = expr`, is nothing but a
+/// `secret(…)` call, so its value is known to be a string.
+pub fn is_bare_call(field: &str) -> bool {
+    let Ok(src) = wcl_lang::parse_for_edit(field, "<field>") else {
+        return false;
+    };
+    matches!(
+        src.items.as_slice(),
+        [Item::Field(f)] if matches!(&f.expr, Expr::Call { callee, .. } if is_secret_callee(callee))
+    )
 }
 
 fn walk_item(item: &Item, out: &mut Vec<SecretCall>) {
@@ -396,6 +409,13 @@ page = html {
     #[test]
     fn ignores_an_unrelated_function_named_differently() {
         assert!(states(r#"playbook "p" { vars { a = notsecret("x") } }"#).is_empty());
+    }
+
+    #[test]
+    fn a_bare_call_is_the_whole_value() {
+        assert!(is_bare_call(r#"a = secret("pw")"#));
+        assert!(!is_bare_call(r#"a = "x" + secret("pw")"#));
+        assert!(!is_bare_call(r#"a = other"#));
     }
 
     #[test]

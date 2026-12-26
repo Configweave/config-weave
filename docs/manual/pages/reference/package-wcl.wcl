@@ -25,7 +25,7 @@ PROSE
   }
 
   p <<'PROSE'
-Every field marked required is enforced by the loader, including each block's `description`. The name `weave` is reserved for the built-in package that ships inside the binary, so a `pkgs/weave/` directory is rejected. A `secret()` call anywhere in a package is a validation error: packages are shared through git and cannot hold a value encrypted under one playbook's password.
+Every field marked required is enforced by the loader, including each block's `description`. The name `weave` is reserved for the built-in package that ships inside the binary, so a `pkgs/weave/` directory is rejected. A `secret()` call anywhere in a package, or in a file it imports, is a validation error: packages are shared through git and cannot hold a value encrypted under one playbook's password.
 PROSE
 
   h2 "package"
@@ -340,7 +340,7 @@ concurrency = "parallel" | "exclusive" | "global"
 SRC
   }
 
-  p "A resource declares its class in the `concurrency` field. A step may tighten the class of the resource it invokes, and an invocation of a composite tightens every step of the body, but nothing may loosen a class: a step declaring a looser class than its resource fails validation. The built-in `weave.execute` resource is `parallel` for this reason; a script that touches a shared lock declares `concurrency = \"exclusive\"` on the step. A wait step is always `parallel` and runs outside the worker pool, but a `global` step still waits for running wait steps to finish. How the scheduler applies the classes is in [Scheduling and concurrency](guide_scheduling)."
+  p "A resource declares its class in the `concurrency` field. A step may tighten the class of the resource it invokes, and an invocation of a composite tightens every step of the body, nested composites included, but nothing may loosen a class: a step declaring a looser class than its resource fails validation. The built-in `weave.execute` resource is `parallel` for this reason; a script that touches a shared lock declares `concurrency = \"exclusive\"` on the step. A wait step is always `parallel` and runs outside the worker pool, but a `global` step still waits for running wait steps to finish. How the scheduler applies the classes is in [Scheduling and concurrency](guide_scheduling)."
 
   table {
     rows:

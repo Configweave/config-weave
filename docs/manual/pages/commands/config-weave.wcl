@@ -30,7 +30,7 @@ Commands:
   wscripti  Emit .wscripti interface files for the host API plus a starter wscript.toml
   init      Scaffold a skeleton playbook
   pkg       Manage packages installed from git package repositories
-  secrets   Encrypt, decrypt or re-key the secret("…") values in playbook.wcl
+  secrets   Encrypt, decrypt or re-key the secret("…") values in playbook.wcl and the files it imports
   version   Print version information
 SRC
   }

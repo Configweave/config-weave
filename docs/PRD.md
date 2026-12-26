@@ -273,7 +273,7 @@ com::wmi_query("SELECT * FROM Win32_Service")      -> Value       # sugar over t
 `config-weave validate <playbook-dir>` — and the implicit validation phase at the start of every `check`/`apply` run — performs, in order, **before any script executes**:
 
 1. Parse `playbook.wcl` and every `package.wcl`. Any WCL parse error → exit 2.
-2. Structural checks: referenced packages/resources/gatherers exist; mandatory `description` fields present; gatherer invocation names unique; script files exist.
+2. Structural checks: referenced packages/resources/gatherers exist; mandatory `description` fields present; gatherer invocation names and play names unique, and container names unique within their parent; script files exist.
 3. **Schema validation:** every step's `properties` and every gatherer invocation's `params` validate against the declared WCL schema — unknown key → error, missing required → error, coarse type mismatch → error.
 4. Build the step DAG per play; reject cycles.
 5. **Compile every wscript script** in the playbook (resources, gatherers, lib files) against the full host `Context`. Wscript's type checker enforces entry-point signatures and catches any misuse of the host API. Any compile/type error → exit 2 with wscript's diagnostics.
