@@ -489,10 +489,18 @@ Evaluation order:
 
 ## Secrets
 
-`secret("…")` is a WCL builtin, legal anywhere an expression is: a `vars`
-entry, a step's `properties`, a gather's `params`, a `condition`. It is
-playbook-only; in a `package.wcl` (including `test` and `scenario` blocks) it is
-a validation error.
+`secret("…")` is a WCL builtin for values read at run time: a `vars` entry, a
+step's `properties`, a gather's `params`, a `condition`. It works the same in
+`playbook.wcl` and in every file it imports, at any depth, for example
+`let db_password = secret("…")` in a shared `keys.wcl`. The `vars` block itself
+belongs in `playbook.wcl`.
+
+It is a validation error in a field that is read before the password is known:
+a label, a `description`, a field that shapes the plan (`resource`, `requires`
+and the like), or the `default` of an `arg` or `param`. For a composite, pass
+the secret as a property of the invoking step. It is also playbook-only: in a
+`package.wcl` (including `test` and `scenario` blocks), or in a file one
+imports, it is a validation error.
 
 ```wcl
 vars {
@@ -503,14 +511,14 @@ vars {
 
 | Rule | Value |
 |---|---|
-| Encrypt in place | `config-weave secrets encrypt` rewrites only the call's own bytes; the rest of the file is untouched. |
+| Encrypt in place | `config-weave secrets encrypt` rewrites only the call's own bytes, in `playbook.wcl` and the files it imports; the rest of each file is untouched. All files are written or none. |
 | Blob | Starts with `CWENC1`. Argon2id key derivation, XChaCha20-Poly1305. |
-| Un-encrypted call | Hard error from `check`, `apply`, `validate`, `test` and `docs`, decided by a syntactic scan, no password needed. |
+| Un-encrypted call | Hard error from `check`, `apply`, `validate`, `test` and `docs`, decided by a syntactic scan of `playbook.wcl` and its imports, no password needed. |
 | Password sources | Exactly one of `$CONFIG_WEAVE_PASSWORD`, `--password-stdin`, `--password-file PATH`. One trailing newline is stripped. |
 | No prompt | A missing password on `check`, `apply` or `test` is exit status 2. A playbook with no `secret()` calls never asks. |
-| `validate` and `docs` | Never need a password; the builtin returns an empty-string placeholder for type-checking. |
+| `validate` and `docs` | Never need a password. A property that is only a `secret()` call is type-checked as a string; one that computes with a secret, or reads one through a variable, is checked at run time. Evaluating a `secret()` without the password is an error, never an empty string. |
 | Decryption timing | Every secret is decrypted up front, before any step, so a wrong password fails immediately. |
-| One password per file | All secrets share one password. `secrets rekey` changes it and also encrypts any still-plaintext calls. `secrets decrypt` restores plaintext for editing. |
+| One password per playbook | All secrets in `playbook.wcl` and the files it imports share one password. Two playbooks that import the same file share its password. `secrets rekey` changes it and also encrypts any still-plaintext calls. `secrets decrypt` restores plaintext for editing. |
 | Redaction | Decrypted values are masked to `***` in diagnostics, the NDJSON log, step messages, and script `log`/`print` output. Values shorter than 4 bytes are not masked. Docs show `secret(...)`, never the blob. |
 
 ## Gotchas

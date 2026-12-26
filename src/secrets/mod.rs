@@ -10,9 +10,10 @@
 //! All of this holds for `playbook.wcl` and every file it imports.
 //!
 //! Layout: [`crypto`] is the blob format, [`sources`] finds the files,
-//! [`scan`] finds the call sites in one, [`rewrite`] edits them in place, [`password`] resolves the password,
-//! [`env`] registers the WCL builtin, [`varfile`] loads `--secret-var-file`,
-//! and [`redact`] keeps decrypted and caller-marked values out of output.
+//! [`scan`] finds the call sites in one, [`rewrite`] edits them in place,
+//! [`password`] resolves the password, [`env`] registers the WCL builtin,
+//! [`varfile`] loads `--secret-var-file`, and [`redact`] keeps decrypted
+//! and caller-marked values out of output.
 
 pub mod crypto;
 pub mod env;
@@ -55,9 +56,9 @@ pub fn validate_calls(file: &SourceFile) -> Vec<Diag> {
         .collect()
 }
 
-/// Reject `secret()` in a package or a file it imports. Packages are distributed via
-/// git and shared across playbooks, so a package-local secret would be
-/// encrypted under a password its consumers do not have.
+/// Reject `secret()` in a package or a file it imports. Packages are
+/// distributed via git and shared across playbooks, so a package-local
+/// secret would be encrypted under a password its consumers do not have.
 pub fn reject_calls(file: &SourceFile, why: &str) -> Vec<Diag> {
     file.calls
         .iter()

@@ -42,7 +42,7 @@ PROSE
   h2 "Encrypted values"
 
   p <<'PROSE'
-A value that must not be committed in the clear is written as `secret("...")`. It is a WCL builtin rather than a block, so it works anywhere an expression does: a `vars` entry, a step's `properties`, a gather's `params`, a `condition`. It also works the same in every file the playbook imports, at any depth. Everything below that speaks of the playbook means `playbook.wcl` and those files.
+A value that must not be committed in the clear is written as `secret("...")`. It is a WCL builtin rather than a block, so it works anywhere an expression does: a `vars` entry, a step's `properties`, a gather's `params`, a `condition`. It also works the same in every file the playbook imports, at any depth, for example `let db_password = secret("...")` in a shared file. The `vars` block itself belongs in `playbook.wcl`. Everything below that speaks of the playbook means `playbook.wcl` and those files.
 PROSE
 
   code wcl {
