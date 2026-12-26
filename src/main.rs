@@ -44,7 +44,7 @@ struct Cli {
     #[arg(long = "var", global = true, value_name = "KEY=VALUE")]
     vars: Vec<String>,
 
-    /// Merge a WCL file's top-level variables into scope.
+    /// Merge a WCL file containing only top-level name = value assignments.
     #[arg(long = "var-file", global = true, value_name = "PATH")]
     var_file: Option<PathBuf>,
 
@@ -564,7 +564,7 @@ fn override_store(cli: &Cli) -> Result<VarStore, Vec<Diag>> {
     let mut store = VarStore::new();
     let mut plain = std::collections::HashSet::new();
     if let Some(path) = &cli.var_file {
-        for (name, value) in engine::vars::load_var_file(path)? {
+        for (name, value) in engine::vars::load_var_file(path, false)? {
             plain.insert(name.clone());
             store.insert(&name, Origin::VarFile, value);
         }
