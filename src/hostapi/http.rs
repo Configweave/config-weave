@@ -113,8 +113,16 @@ fn parse_opts(opts: &DynValue, download: bool) -> Result<Opts, String> {
 /// the bytes written) and hands every status back as a response, so the
 /// retry policy can tell 5xx from 4xx.
 fn agent(opts: &Opts, download: bool) -> ureq::Agent {
-    let mut config =
-        ureq::Agent::config_builder().max_redirects(if opts.follow_redirects { 10 } else { 0 });
+    // Deprecated by rustls only for its lack of post-quantum key exchange;
+    // Cargo.toml says why ring stays.
+    #[allow(deprecated)]
+    let provider = rustls::crypto::ring::default_provider();
+    let tls = ureq::tls::TlsConfig::builder()
+        .unversioned_rustls_crypto_provider(provider.into())
+        .build();
+    let mut config = ureq::Agent::config_builder()
+        .tls_config(tls)
+        .max_redirects(if opts.follow_redirects { 10 } else { 0 });
     // ureq adds the timeout to the clock, which panics when it is too large.
     // A deadline that far away is never reached: leave the timeout off.
     if let Some(t) = opts.timeout
