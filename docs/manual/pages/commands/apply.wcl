@@ -66,7 +66,7 @@ PROSE
       | "`step_phase`" | "`idx`, `name`, `phase`" | "A step enters a phase: `checking`, `applying`, `re-checking`, or `waiting` for a wait step." |
       | "`step_waiting`" | "`idx`, `name`, `attempt`, `elapsed_secs`, `timeout_secs`, `error`" | "A wait step's probe attempt was unsuccessful and the step will try again. `error` is `null` when the probe reported not ready, and the probe's message when it failed." |
       | "`step_finished`" | "`idx`, `name`, `container_path`, `resource`, `status`, `message`, `duration_secs`" | "A step reached its final status. For a wait step, `resource` is the probe reference." |
-      | "`step_resolved`" | "`idx`, `name`, `status`" | "A step resolved without running, such as `skipped` or `not_run`." |
+      | "`step_resolved`" | "`idx`, `name`, `status`, `message`" | "A step resolved without running, including a planning error. `message` gives the reason with secrets masked, or `null` when there is no message." |
   }
 
   code json {

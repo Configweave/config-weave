@@ -148,11 +148,17 @@ pub fn run_ndjson_sink() -> EventSink {
                 "message": report.message,
                 "duration_secs": report.duration.as_secs_f64(),
             }),
-            Event::StepResolved { idx, name, status } => json!({
+            Event::StepResolved {
+                idx,
+                name,
+                status,
+                message,
+            } => json!({
                 "event": "step_resolved",
                 "idx": idx,
                 "name": name,
                 "status": status.id(),
+                "message": message,
             }),
         };
         write_ndjson(value);
@@ -238,7 +244,9 @@ fn rich_event(s: &mut RichState, event: Event) {
             }
             let _ = writeln!(err, "{line}");
         }
-        Event::StepResolved { idx, name, status } => {
+        Event::StepResolved {
+            idx, name, status, ..
+        } => {
             s.in_flight.remove(&idx);
             let (ic, colour) = icon(status);
             let _ = writeln!(err, "{colour}{ic}{RESET} {name} {}", status.as_str());

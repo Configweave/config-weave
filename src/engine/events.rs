@@ -76,11 +76,12 @@ pub enum Event {
         idx: usize,
         report: StepReport,
     },
-    /// A step completed without running (skipped / blocked / halted).
+    /// A step completed without running, including planning failures.
     StepResolved {
         idx: usize,
         name: String,
         status: StepStatus,
+        message: Option<String>,
     },
 }
 
