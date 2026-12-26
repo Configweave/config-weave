@@ -208,6 +208,13 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   blank lines, one-liners) and `encrypt` would reformat a hand-authored
   playbook as a side effect of changing one string. Safety rails are
   `wcl set`'s: re-parse, then temp-file + rename.
+- **A rewritten file keeps its rights.** The rename puts a new file in
+  place, so `secrets::rights` first gives the temp file the owner, group,
+  mode and POSIX ACL of the original (on Windows: its DACL, not its owner).
+  The temp file has a random name, starts with mode 0600, and gets its text
+  after its rights, because `decrypt` writes plaintext into it. When the
+  owner or group cannot be kept (a user who is not root rewrites a file of
+  another user), the command fails and changes no file.
 - **Passwords: `$CONFIG_WEAVE_PASSWORD`, `--password-stdin`,
   `--password-file`** — exactly one, never a prompt. A missing password is
   always exit 2 so an automated run fails loudly instead of blocking on a
