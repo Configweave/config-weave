@@ -2,7 +2,7 @@ name: CI
 
 # Lint and test gate for the Rust crate — the merge bar itself lives in the
 # `ci` just module (.just/ci/mod.just); the test job below only invokes its
-# parts. The cross-repo deps (wcl_lang, wscript, wscript-std) are GitHub git
+# parts. The cross-repo deps (wcl_lang, jarrah, jarrah-std) are GitHub git
 # dependencies pinned by Cargo.lock, so a plain single checkout is all this
 # needs — no sibling repos. The vmlab-backed testlab tests are #[ignore]-gated
 # and outside the gate, so `just ci::test` runs only the host-independent
