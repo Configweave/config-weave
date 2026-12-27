@@ -2,9 +2,9 @@
 //! `http::download` + `hash::sha256_file` + compare is the canonical
 //! verified-fetch pattern.
 
+use jarrah::Module;
 use md5::Md5;
 use sha2::{Digest, Sha256, Sha512};
-use jarrah::Module;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()

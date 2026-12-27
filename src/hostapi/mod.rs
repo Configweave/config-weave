@@ -159,8 +159,8 @@ pub fn worker_init() -> WorkerGuard {
 #[cfg(test)]
 mod tests {
     use super::timeout_secs;
-    use std::time::Duration;
     use jarrah_std::DynValue;
+    use std::time::Duration;
 
     #[test]
     fn timeout_secs_accepts_non_negative_numbers() {

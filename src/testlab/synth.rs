@@ -690,8 +690,8 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
     #[test]
     fn renders_scenario_props_and_values() {
-        use std::collections::HashMap;
         use jarrah_std::DynValue;
+        use std::collections::HashMap;
 
         // Scalars render to WCL literals; strings are quote-escaped.
         assert_eq!(render_value(&DynValue::Int(42)).unwrap(), "42");
@@ -712,8 +712,8 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
     #[test]
     fn a_symbol_param_renders_as_a_symbol_and_a_string_param_stays_quoted() {
-        use std::collections::HashMap;
         use jarrah_std::DynValue;
+        use std::collections::HashMap;
 
         let mut m = HashMap::new();
         m.insert("ensure".to_string(), DynValue::String("absent".into()));
@@ -725,8 +725,8 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
     #[test]
     fn a_symbol_param_that_is_not_an_identifier_is_refused() {
-        use std::collections::HashMap;
         use jarrah_std::DynValue;
+        use std::collections::HashMap;
 
         for bad in ["not-present", "1st", "", "a b"] {
             let mut m = HashMap::new();
@@ -743,8 +743,8 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
     #[test]
     fn a_synthesized_scenario_step_with_a_symbol_param_validates() {
-        use std::collections::HashMap;
         use jarrah_std::DynValue;
+        use std::collections::HashMap;
 
         let src = tempfile::tempdir().unwrap();
         let pkg_dir = src.path().join("pkgs/tlab");

@@ -14,9 +14,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::time::{Duration, Instant};
 
-use tempfile::TempDir;
 use jarrah::{Module, Script};
 use jarrah_std::DynValue;
+use tempfile::TempDir;
 
 use super::log;
 use super::procgroup::ProcGroup;

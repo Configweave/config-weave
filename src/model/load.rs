@@ -10,8 +10,8 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use wcl_lang::{Block, Document, EvalError, Field, Value};
 use jarrah_std::DynValue;
+use wcl_lang::{Block, Document, EvalError, Field, Value};
 
 use crate::convert::{FieldValue, FieldValueError, field_value_dyn, is_symbol_literal, wcl_to_dyn};
 use crate::diag::{Diag, wcl_span};

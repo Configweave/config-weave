@@ -35,9 +35,9 @@ use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
-use wcl_lang::{Block, Document, EvalError, Value};
 use jarrah::Context;
 use jarrah_std::DynValue;
+use wcl_lang::{Block, Document, EvalError, Value};
 
 use crate::convert::{FieldValueError, field_value_dyn};
 use crate::diag::Diag;

@@ -9,8 +9,8 @@
 
 use std::path::Path;
 
-use wcl_lang::Value;
 use jarrah_std::DynValue;
+use wcl_lang::Value;
 
 use super::redact;
 use crate::diag::Diag;

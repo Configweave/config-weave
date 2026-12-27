@@ -366,9 +366,9 @@ fn rename(temp: &CStr, target: &Target) -> Result<()> {
 mod tests {
     use super::super::fs::write_with;
     use super::*;
+    use jarrah_std::DynValue;
     use std::collections::HashMap;
     use std::os::unix::fs::{chown, symlink};
-    use jarrah_std::DynValue;
 
     const USER: u32 = 1234;
     const OTHER: u32 = 2345;

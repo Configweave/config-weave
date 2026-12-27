@@ -5,8 +5,8 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
-use wcl_lang::{EvalError, Field, Value as WclValue};
 use jarrah_std::DynValue;
+use wcl_lang::{EvalError, Field, Value as WclValue};
 
 use crate::model::DURATION_TYPE;
 

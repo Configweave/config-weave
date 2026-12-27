@@ -744,6 +744,7 @@ pub fn module() -> Module {
 pub(crate) mod win {
     use super::View;
     use super::codec::{EnumNext, absent_or_err};
+    use jarrah_std::DynValue;
     use windows::Win32::Foundation::{ERROR_SUCCESS, WIN32_ERROR};
     use windows::Win32::System::Registry::{
         HKEY, HKEY_CLASSES_ROOT, HKEY_CURRENT_CONFIG, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE,
@@ -753,7 +754,6 @@ pub(crate) mod win {
         RegSetValueExW,
     };
     use windows::core::{HSTRING, PCWSTR, PWSTR};
-    use jarrah_std::DynValue;
 
     /// Split `HKLM\Software\App` into the predefined hive handle and the
     /// subkey path. The `acl` module parses registry paths with it too.
