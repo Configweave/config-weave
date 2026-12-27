@@ -307,6 +307,8 @@ dependencies = [
  "flate2",
  "getrandom 0.4.4",
  "glob",
+ "jarrah",
+ "jarrah-std",
  "libc",
  "md-5",
  "miette",
@@ -327,8 +329,6 @@ dependencies = [
  "wcl_lang",
  "weave-docjson",
  "windows 0.101.0",
- "wscript",
- "wscript-std",
  "zeroize",
  "zip",
 ]
@@ -704,6 +704,62 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
+
+[[package]]
+name = "jarrah"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+dependencies = [
+ "jarrah-compiler",
+ "jarrah-core",
+ "jarrah-macros",
+ "jarrah-std",
+ "jarrah-vm",
+]
+
+[[package]]
+name = "jarrah-compiler"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+dependencies = [
+ "jarrah-core",
+]
+
+[[package]]
+name = "jarrah-core"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+
+[[package]]
+name = "jarrah-macros"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
+]
+
+[[package]]
+name = "jarrah-std"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+dependencies = [
+ "jarrah-core",
+ "jarrah-macros",
+ "quick-xml",
+ "regex",
+ "serde_json",
+ "toml",
+]
+
+[[package]]
+name = "jarrah-vm"
+version = "0.2.0"
+source = "git+https://github.com/Configweave/jarrah.git?branch=main#ba91e6a2d13901ca46001a966e12eb5e3c356481"
+dependencies = [
+ "jarrah-core",
+]
 
 [[package]]
 name = "js-sys"
@@ -2150,62 +2206,6 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
-
-[[package]]
-name = "wscript"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-dependencies = [
- "wscript-compiler",
- "wscript-core",
- "wscript-macros",
- "wscript-std",
- "wscript-vm",
-]
-
-[[package]]
-name = "wscript-compiler"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-dependencies = [
- "wscript-core",
-]
-
-[[package]]
-name = "wscript-core"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-
-[[package]]
-name = "wscript-macros"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-dependencies = [
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
-name = "wscript-std"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-dependencies = [
- "quick-xml",
- "regex",
- "serde_json",
- "toml",
- "wscript-core",
- "wscript-macros",
-]
-
-[[package]]
-name = "wscript-vm"
-version = "0.2.0"
-source = "git+https://github.com/Configweave/wscript.git?branch=main#885c4ed03839d88556b9e205b96c304436101bfe"
-dependencies = [
- "wscript-core",
-]
 
 [[package]]
 name = "xattr"

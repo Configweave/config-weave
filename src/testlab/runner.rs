@@ -781,8 +781,8 @@ fn drive_scenario(
     let unit = ctx
         .compile_entry(&script.display().to_string(), &source, &resolver)
         .map_err(|f| {
-            let msgs: Vec<String> = f.diags.iter().map(|d| d.message.clone()).collect();
-            ScenarioEnd::Error(format!("{}: {}", script.display(), msgs.join("; ")))
+            let msgs = Diag::jarrah_errors(&f.diags);
+            ScenarioEnd::Error(format!("{}: {msgs}", script.display()))
         })?
         .unit;
     let mut vm = crate::hostapi::vm(&ctx);
@@ -815,11 +815,7 @@ fn drive_scenario(
 /// Render a Jarrah error (compile or runtime) into a one-line message.
 fn jarrah_err(e: jarrah::Error) -> String {
     match e {
-        jarrah::Error::Compile(ds) => ds
-            .iter()
-            .map(|d| d.message.clone())
-            .collect::<Vec<_>>()
-            .join("; "),
+        jarrah::Error::Compile(ds) => Diag::jarrah_errors(&ds),
         other => other.to_string(),
     }
 }

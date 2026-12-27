@@ -167,6 +167,17 @@ impl Diag {
             })
             .collect()
     }
+
+    /// The messages of the errors in Jarrah compile diagnostics, on one
+    /// line. Warnings are in the same list and are left out.
+    pub fn jarrah_errors(diags: &[jarrah::Diagnostic]) -> String {
+        diags
+            .iter()
+            .filter(|d| d.severity == jarrah::Severity::Error)
+            .map(|d| d.message.as_str())
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
 }
 
 /// [`finish_source`] for an error that renders itself.
@@ -189,4 +200,39 @@ fn render_report(err: impl miette::Diagnostic + Send + Sync + 'static) -> String
 /// Convert a `wcl_lang` AST span to a `(start, end)` byte range.
 pub fn wcl_span(span: wcl_lang::ast::Span) -> (usize, usize) {
     (span.start, span.end)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A file with an old name gives the warning W0003, which sorts before
+    /// the error here. Only the error may reach the user.
+    #[test]
+    fn a_jarrah_warning_before_the_error_is_left_out() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("old.wscript"), "fn one() -> int { 1 }\n").unwrap();
+        let entry = dir.path().join("main.ws");
+        let source = "use \"./old.wscript\"\nfn f() -> int { \"text\" }\n";
+
+        let failure = crate::hostapi::context()
+            .compile_entry(
+                &entry.display().to_string(),
+                source,
+                &crate::engine::scripts::WeaveResolver::new(Vec::new()),
+            )
+            .err()
+            .expect("the script has a type error");
+        let codes: Vec<&str> = failure.diags.iter().map(|d| d.code).collect();
+        assert_eq!(codes.first(), Some(&"W0003"), "{codes:?}");
+        assert_eq!(codes.len(), 2, "{codes:?}");
+
+        let shown = Diag::from_jarrah(&failure.diags, &failure.sources, &failure.source_map);
+        assert_eq!(shown.len(), 1);
+        assert!(!shown[0].message.contains("W0003"), "{}", shown[0].message);
+        assert_eq!(
+            Diag::jarrah_errors(&failure.diags),
+            failure.diags[1].message
+        );
+    }
 }
