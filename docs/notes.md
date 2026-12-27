@@ -885,6 +885,12 @@ The decision and the rejected alternatives are ADR 0002
     values. They and `mode` also apply to a file that exists, unlike `mode`
     elsewhere, because a `chmod` or `chown` after the call would go by path
     again. They are set before the contents are written.
+  - With `mode`, `owner` or `group` the old file's ACL is not copied, because
+    it would let its users in beside the requested mode. Other extended
+    attributes are. Without a `mode` the group bits then come from the ACL's
+    entry for the owning group, not from its mask. A new file with a `mode`
+    drops what the directory's default ACL gave it. Without one it keeps
+    that, as any created file.
 - `fs::read_with` / `read_bytes_with` take the boolean `{follow_symlinks}`
   option and bind it the same way (`O_NOFOLLOW` read-only open on Unix,
   check-then-open on Windows). `read_with` errors on invalid UTF-8, as

@@ -595,7 +595,7 @@ fn replace(
     };
     if let Some((old_file, old_meta)) = old {
         let keep = || -> std::io::Result<()> {
-            copy_xattrs(old_file, tmp.as_file())?;
+            copy_xattrs(old_file, tmp.as_file(), true)?;
             let new = tmp.as_file().metadata()?;
             if (new.uid(), new.gid()) != (old_meta.uid(), old_meta.gid()) {
                 std::os::unix::fs::fchown(
@@ -654,23 +654,31 @@ fn resolve_final_symlink(path: &Path) -> std::io::Result<std::path::PathBuf> {
     Err(std::io::Error::from_raw_os_error(libc::ELOOP))
 }
 
-/// Give `to` the extended attributes of `from`: ACLs, the SELinux label and
-/// user attributes, all of which a write in place keeps.
 #[cfg(target_os = "linux")]
-pub(super) fn copy_xattrs(from: &std::fs::File, to: &std::fs::File) -> std::io::Result<()> {
+pub(super) const ACL: &std::ffi::CStr = c"system.posix_acl_access";
+
+/// Give `to` the extended attributes of `from`: ACLs, the SELinux label and
+/// user attributes, all of which a write in place keeps. Without `acl`, `to`
+/// has no ACL afterwards, neither of `from` nor of its directory.
+#[cfg(target_os = "linux")]
+pub(super) fn copy_xattrs(
+    from: &std::fs::File,
+    to: &std::fs::File,
+    acl: bool,
+) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;
-    const ACL: &std::ffi::CStr = c"system.posix_acl_access";
     // A write in place drops file capabilities, and the kernel keeps the
     // integrity hashes itself.
     const SKIP: [&std::ffi::CStr; 3] = [c"security.capability", c"security.ima", c"security.evm"];
-    let names = xattr_names(from)?;
+    let mut names = xattr_names(from)?;
+    if !acl {
+        // Each kind of ACL is in this namespace, also the one of NFSv4.
+        names.retain(|n| !n.as_bytes().starts_with(b"system."));
+    }
     let new_names = xattr_names(to)?;
     // From the directory's default ACL: access that the old file denied.
-    if new_names.iter().any(|n| n.as_c_str() == ACL) && !names.iter().any(|n| n.as_c_str() == ACL) {
-        // SAFETY: an open descriptor and a NUL-terminated name.
-        if unsafe { libc::fremovexattr(to.as_raw_fd(), ACL.as_ptr()) } != 0 {
-            return Err(std::io::Error::last_os_error());
-        }
+    if !names.iter().any(|n| n.as_c_str() == ACL) {
+        remove_acl(to)?;
     }
     for name in names.iter().filter(|n| !SKIP.contains(&n.as_c_str())) {
         let value = xattr_value(from, name)?;
@@ -697,13 +705,28 @@ pub(super) fn copy_xattrs(from: &std::fs::File, to: &std::fs::File) -> std::io::
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn copy_xattrs(_from: &std::fs::File, _to: &std::fs::File) -> std::io::Result<()> {
+fn copy_xattrs(_from: &std::fs::File, _to: &std::fs::File, _acl: bool) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// The permission bits stay, and the group bits are then those of the group
+/// itself. With an ACL they are its mask.
+#[cfg(target_os = "linux")]
+pub(super) fn remove_acl(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    if !xattr_names(file)?.iter().any(|n| n.as_c_str() == ACL) {
+        return Ok(());
+    }
+    // SAFETY: an open descriptor and a NUL-terminated name.
+    if unsafe { libc::fremovexattr(file.as_raw_fd(), ACL.as_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
     Ok(())
 }
 
 /// Empty on a file system without extended attributes.
 #[cfg(target_os = "linux")]
-fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> {
+pub(super) fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> {
     use std::os::fd::AsRawFd;
     let list = read_xattr(|buf, len| {
         // SAFETY: `buf` is null with length 0, or valid for `len` bytes.
@@ -721,7 +744,7 @@ fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> 
 }
 
 #[cfg(target_os = "linux")]
-fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
+pub(super) fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
     use std::os::fd::AsRawFd;
     read_xattr(|buf, len| {
         // SAFETY: as in `xattr_names`; `name` is NUL-terminated.

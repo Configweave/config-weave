@@ -169,6 +169,7 @@ PROSE
 
   list {
     li "`mode`, `owner` and `group` also apply to a file that exists. They are set on the temporary file before the contents are written, so no `chmod` or `chown` is needed after the call. What you leave out, an existing file keeps. A new `owner` or `group` without a `mode` drops the setuid and setgid bits."
+    li "An existing file keeps its ACL only when none of `mode`, `owner` and `group` is given. With any of them the new file has no ACL, so only the owner, group and mode decide who can read it. Without a `mode` it then keeps the access that the owning group had. A new file with a `mode` takes no ACL from the directory's default ACL. A new file without one does."
     li "There is no direct write. A target that a rename cannot replace, such as a bind mount, is an `Err`, and so is a target that is not a regular file. Of a file with several hard links only the named one is replaced."
     li "The parent directory must exist."
   }

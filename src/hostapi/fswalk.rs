@@ -12,7 +12,9 @@ use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
-use super::fs::{LinkRule, WriteOpts, copy_xattrs, sync_file};
+use super::fs::{
+    ACL, LinkRule, WriteOpts, copy_xattrs, remove_acl, sync_file, xattr_names, xattr_value,
+};
 
 /// The kernel's own limit.
 const MAX_LINKS: usize = 40;
@@ -278,15 +280,21 @@ fn create_temp(
 }
 
 /// Owner and mode come before the contents. What the options leave open is
-/// taken from the old file.
+/// taken from the old file. Its ACL is not, when an option is given: the ACL
+/// would let its users in beside the owner and mode that the caller asks for.
 fn fill(
     mut file: File,
     content: &[u8],
     old: Option<&(File, Metadata)>,
     opts: &WriteOpts,
 ) -> Result<()> {
-    if let Some((old_file, _)) = old {
-        copy_xattrs(old_file, &file)?;
+    let keep_acl = opts.mode.is_none() && opts.owner.is_none() && opts.group.is_none();
+    match old {
+        Some((old_file, _)) => copy_xattrs(old_file, &file, keep_acl)?,
+        // From the directory's default ACL. Without a mode it stays, as for
+        // any created file.
+        None if opts.mode.is_some() => remove_acl(&file)?,
+        None => {}
     }
     let new = file.metadata()?;
     let base = old.map_or(&new, |(_, meta)| meta);
@@ -302,7 +310,12 @@ fn fill(
     } else {
         0o1777
     };
-    let mode = opts.mode.or(old.map(|(_, meta)| meta.mode() & kept));
+    let mode = match (opts.mode, old) {
+        (Some(mode), _) => Some(mode),
+        (None, Some((_, meta))) if keep_acl => Some(meta.mode() & kept),
+        (None, Some((file, meta))) => Some(mode_without_acl(file, meta.mode())? & kept),
+        (None, None) => None,
+    };
     let set_mode = |file: &File| match mode {
         Some(mode) => file.set_permissions(Permissions::from_mode(mode)),
         None => Ok(()),
@@ -314,6 +327,26 @@ fn fill(
         set_mode(&file)?;
     }
     sync_file(&file)
+}
+
+/// `mode` of a file as it must be once the ACL is gone. With an ACL the group
+/// bits are its mask, which can allow more than the group itself has.
+fn mode_without_acl(file: &File, mode: u32) -> Result<u32> {
+    const GROUP: u16 = 0x04;
+    const MASK: u16 = 0x10;
+    if !xattr_names(file)?.iter().any(|n| n.as_c_str() == ACL) {
+        return Ok(mode);
+    }
+    let acl = xattr_value(file, ACL)?;
+    // A version of 4 bytes, then entries of tag, permissions and id.
+    let perm = |tag: u16| {
+        acl.get(4..)?
+            .chunks_exact(8)
+            .find(|e| u16::from_le_bytes([e[0], e[1]]) == tag)
+            .map(|e| u32::from(u16::from_le_bytes([e[2], e[3]])))
+    };
+    let group = perm(GROUP).unwrap_or(0) & perm(MASK).unwrap_or(0o7);
+    Ok(mode & !0o070 | group << 3)
 }
 
 fn rename(temp: &CStr, target: &Target) -> Result<()> {
@@ -643,6 +676,95 @@ mod tests {
         put(&path, "three", &opts("never", &to_root)).unwrap();
         assert_eq!((ids(&path), mode(&path)), ((0, OTHER), 0o750));
         assert_eq!(text(&path), "three");
+    }
+
+    /// The owner, user 1234, the group (nothing), the mask and others.
+    fn set_acl(path: &Path, name: &CStr) -> bool {
+        let none = u32::MAX;
+        let mut acl = 2u32.to_le_bytes().to_vec();
+        for (tag, perm, id) in [
+            (0x01u16, 6u16, none),
+            (0x02, 6, USER),
+            (0x04, 0, none),
+            (0x10, 6, none),
+            (0x20, 0, none),
+        ] {
+            acl.extend(tag.to_le_bytes());
+            acl.extend(perm.to_le_bytes());
+            acl.extend(id.to_le_bytes());
+        }
+        let file = File::open(path).unwrap();
+        // SAFETY: an open descriptor, a NUL-terminated name, and a buffer
+        // of the length given.
+        let rc = unsafe {
+            libc::fsetxattr(
+                file.as_raw_fd(),
+                name.as_ptr(),
+                acl.as_ptr().cast(),
+                acl.len(),
+                0,
+            )
+        };
+        if rc != 0 {
+            eprintln!("skipped: no ACLs here");
+        }
+        rc == 0
+    }
+
+    fn has_acl(path: &Path) -> bool {
+        let names = xattr_names(&File::open(path).unwrap()).unwrap();
+        names.iter().any(|n| n.as_c_str() == ACL)
+    }
+
+    #[test]
+    fn an_acl_of_the_old_file_stays_only_without_options() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let dir = dir.path().canonicalize().unwrap();
+        // SAFETY: plain id queries with no arguments.
+        let (uid, gid) = unsafe { (libc::geteuid(), libc::getegid()) };
+        let given = |key, value| vec![(key, value)];
+        // The mask makes the old mode 0660, though the group has no access.
+        for (i, (more, acl, want)) in [
+            (vec![], true, 0o660),
+            (given("mode", DynValue::String("0640".into())), false, 0o640),
+            (given("mode", DynValue::String("0600".into())), false, 0o600),
+            (given("owner", DynValue::Int(uid.into())), false, 0o600),
+            (given("group", DynValue::Int(gid.into())), false, 0o600),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let path = dir.join(format!("f{i}"));
+            std::fs::write(&path, "old").unwrap();
+            if !set_acl(&path, ACL) {
+                return;
+            }
+            assert_eq!(mode(&path), 0o660);
+            put(&path, "new", &opts("never", &more)).unwrap();
+            assert_eq!(text(&path), "new");
+            assert_eq!((has_acl(&path), mode(&path)), (acl, want), "{more:?}");
+        }
+    }
+
+    #[test]
+    fn a_default_acl_does_not_add_to_a_requested_mode() {
+        let dir = tempfile::TempDir::new_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let dir = dir.path().canonicalize().unwrap();
+        let old = dir.join("old");
+        std::fs::write(&old, "old").unwrap();
+        if !set_acl(&dir, c"system.posix_acl_default") {
+            return;
+        }
+        let private = opts("never", &[("mode", DynValue::String("0640".into()))]);
+        for path in [dir.join("new"), old.clone()] {
+            put(&path, "x", &private).unwrap();
+            assert_eq!((has_acl(&path), mode(&path)), (false, 0o640));
+        }
+        put(&old, "x", &opts("never", &[])).unwrap();
+        assert!(!has_acl(&old), "the old file had none");
+        let plain = dir.join("plain");
+        put(&plain, "x", &opts("never", &[])).unwrap();
+        assert!(has_acl(&plain), "as for any created file");
     }
 
     /// Whatever has a temporary name already is left alone.

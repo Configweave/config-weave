@@ -166,6 +166,9 @@ below a directory of another user. Linux only, `Err` on Windows.
   before the contents are written: call no `chmod` or `chown` after it. What is
   left out, an existing file keeps. A new owner or group without a `mode` drops
   the setuid and setgid bits.
+- An existing file keeps its ACL only when none of `mode`, `owner` and `group` is
+  given, else the result has no ACL. A new file takes the directory's default
+  ACL only without a `mode`.
 - Always a rename, never a direct write: a bind mount or a target that is not a
   regular file is `Err`, and a hard link is detached. The parent directory must
   exist.
