@@ -133,3 +133,75 @@ fn write_bytes_refuses_values_that_are_not_bytes() {
         assert_eq!(std::fs::read_to_string(&target).unwrap(), "old");
     }
 }
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_write_that_never_follows_a_link_sets_mode_and_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    // The relative path starts at the working directory, the playbook's.
+    let target = playbook(
+        dir.path(),
+        r#"    let mine = fs::metadata("out")?.get("uid").unwrap()
+    let opts = Value::Map(#{
+        "follow_symlinks": Value::String("never"),
+        "mode": Value::String("0600"),
+        "owner": mine,
+    })
+    fs::write_with("out/target", "new", opts)?
+    fs::write_bytes_with("out/target.bytes", [65], opts)?
+    if let Err(e) = fs::write_with("link/target", "x", opts) { fs::write("out/error", e)? }"#,
+    );
+    std::fs::write(&target, "old").unwrap();
+    std::fs::set_permissions(&target, std::fs::Permissions::from_mode(0o644)).unwrap();
+    std::os::unix::fs::symlink("out", dir.path().join("link")).unwrap();
+    let out = apply(dir.path(), "umask 022");
+    for (path, want) in [
+        (target.clone(), "new"),
+        (target.with_extension("bytes"), "A"),
+    ] {
+        let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{e}: {out}"));
+        assert_eq!(text, want, "{out}");
+        let mode = std::fs::metadata(&path).unwrap().permissions().mode();
+        assert_eq!(mode & 0o7777, 0o600, "{out}");
+    }
+    assert_eq!(
+        std::fs::read_to_string(dir.path().join("out/error")).unwrap(),
+        "cannot write link/target: link is a symlink and follow_symlinks is \"never\""
+    );
+}
+
+/// As above for the default write: the size limit stops it halfway.
+#[cfg(target_os = "linux")]
+#[test]
+fn a_failed_write_that_never_follows_a_link_leaves_the_old_file() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = playbook(
+        dir.path(),
+        r#"    let source = fs::read(path + ".source")?
+    let never = Value::Map(#{"follow_symlinks": Value::String("never")})
+    fs::write_with("out/target", source, never)?"#,
+    );
+    std::fs::write(&target, "old contents").unwrap();
+    std::fs::write(target.with_extension("source"), "x".repeat(1 << 20)).unwrap();
+    let out = apply(dir.path(), "trap '' XFSZ; ulimit -f 64");
+    assert!(out.contains("File too large"), "{out}");
+    let kept = std::fs::read_to_string(&target).unwrap() == "old contents";
+    assert!(kept, "the old contents are gone: {out}");
+    let left = std::fs::read_dir(dir.path().join("out")).unwrap().count();
+    assert_eq!(left, 2, "no temporary file stays");
+}
+
+#[test]
+fn owner_needs_a_rule_for_links() {
+    let dir = tempfile::tempdir().unwrap();
+    let target = playbook(
+        dir.path(),
+        r#"    fs::write_with(path, "x", Value::Map(#{"owner": Value::Int(0)}))?"#,
+    );
+    let out = apply(dir.path(), "");
+    assert!(
+        out.contains("'owner' and 'group' need follow_symlinks"),
+        "{out}"
+    );
+    assert!(!target.exists());
+}
