@@ -1,0 +1,4 @@
+[toolchain]
+# Update this pin together with the Rust version on the build machine.
+channel = "1.97.1"
+components = ["rustfmt", "clippy"]
