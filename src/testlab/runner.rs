@@ -15,7 +15,7 @@ use std::path::Path;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use wscript::UnitExt;
+use jarrah::UnitExt;
 
 use crate::convert::dyn_to_json;
 use crate::diag::Diag;
@@ -791,7 +791,7 @@ fn drive_scenario(
     if unit.fn_handle::<(Lab,), bool>("run").is_ok() {
         return vm
             .call_unit::<(Lab,), bool>(&unit, "run", (lab_value(rc.clone()),))
-            .map_err(|e| ScenarioEnd::Error(wscript_err(e)));
+            .map_err(|e| ScenarioEnd::Error(jarrah_err(e)));
     }
     if unit
         .fn_handle::<(Lab,), Result<bool, String>>("run")
@@ -804,7 +804,7 @@ fn drive_scenario(
         ) {
             Ok(Ok(b)) => Ok(b),
             Ok(Err(msg)) => Err(ScenarioEnd::Failed(msg)),
-            Err(e) => Err(ScenarioEnd::Error(wscript_err(e))),
+            Err(e) => Err(ScenarioEnd::Error(jarrah_err(e))),
         };
     }
     Err(ScenarioEnd::Error(
@@ -812,10 +812,10 @@ fn drive_scenario(
     ))
 }
 
-/// Render a wscript error (compile or runtime) into a one-line message.
-fn wscript_err(e: wscript::Error) -> String {
+/// Render a Jarrah error (compile or runtime) into a one-line message.
+fn jarrah_err(e: jarrah::Error) -> String {
     match e {
-        wscript::Error::Compile(ds) => ds
+        jarrah::Error::Compile(ds) => ds
             .iter()
             .map(|d| d.message.clone())
             .collect::<Vec<_>>()

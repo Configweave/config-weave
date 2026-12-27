@@ -368,7 +368,7 @@ mod tests {
     use super::*;
     use std::collections::HashMap;
     use std::os::unix::fs::{chown, symlink};
-    use wscript_std::DynValue;
+    use jarrah_std::DynValue;
 
     const USER: u32 = 1234;
     const OTHER: u32 = 2345;

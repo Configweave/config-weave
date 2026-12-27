@@ -1,12 +1,12 @@
 //! Conversions between WCL's `Value` (the engine's "plain data" after WCL
-//! evaluation) and wscript's dynamic `DynValue` (script-side `Value`).
-//! WCL and wscript never see each other; everything crosses through here.
+//! evaluation) and Jarrah's dynamic `DynValue` (script-side `Value`).
+//! WCL and Jarrah never see each other; everything crosses through here.
 
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use wcl_lang::{EvalError, Field, Value as WclValue};
-use wscript_std::DynValue;
+use jarrah_std::DynValue;
 
 use crate::model::DURATION_TYPE;
 
@@ -71,7 +71,7 @@ pub fn field_value_dyn(f: &Field<'_>) -> Result<FieldValue, FieldValueError> {
     }
 }
 
-/// WCL → wscript. Fails on values that have no dynamic representation
+/// WCL → Jarrah. Fails on values that have no dynamic representation
 /// (functions, tensors, variants, data paths).
 pub fn wcl_to_dyn(v: &WclValue) -> Result<DynValue, String> {
     Ok(match v {
@@ -123,7 +123,7 @@ pub fn wcl_to_dyn(v: &WclValue) -> Result<DynValue, String> {
     })
 }
 
-/// wscript → WCL. Maps become anonymous records, so member access
+/// Jarrah → WCL. Maps become anonymous records, so member access
 /// (`os.family`) works naturally in playbook expressions.
 pub fn dyn_to_wcl(v: &DynValue) -> WclValue {
     match v {
@@ -194,7 +194,7 @@ pub fn returns_symbol_violations(
         .collect()
 }
 
-/// wscript → JSON, for the in-container test protocol (`__gather` output,
+/// Jarrah → JSON, for the in-container test protocol (`__gather` output,
 /// verify facts files).
 pub fn dyn_to_json(v: &DynValue) -> serde_json::Value {
     match v {
@@ -212,7 +212,7 @@ pub fn dyn_to_json(v: &DynValue) -> serde_json::Value {
     }
 }
 
-/// JSON → wscript. Fails on numbers outside the script range.
+/// JSON → Jarrah. Fails on numbers outside the script range.
 pub fn json_to_dyn(v: &serde_json::Value) -> Result<DynValue, String> {
     Ok(match v {
         serde_json::Value::Null => DynValue::Null,

@@ -3,7 +3,7 @@
 //! Conditions and properties are evaluated **once, on the scheduler
 //! thread, in declaration order** (the WCL document is thread-bound);
 //! workers receive pure data. The scheduler owns the DAG and dispatches
-//! ready steps to a pool of worker threads — one wscript VM world per
+//! ready steps to a pool of worker threads — one Jarrah VM world per
 //! worker — honouring concurrency classes:
 //!
 //! - `parallel`: no restriction
@@ -36,8 +36,8 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use wcl_lang::{Block, Document, EvalError, Value};
-use wscript::Context;
-use wscript_std::DynValue;
+use jarrah::Context;
+use jarrah_std::DynValue;
 
 use crate::convert::{FieldValueError, field_value_dyn};
 use crate::diag::Diag;
@@ -1036,7 +1036,7 @@ fn resolve(
 struct WaitJob {
     idx: usize,
     probe_key: String,
-    unit: wscript::CompiledUnit,
+    unit: jarrah::CompiledUnit,
     ready: EntryKind,
     params: DynValue,
     spec: WaitSpec,

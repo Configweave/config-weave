@@ -6,8 +6,8 @@
 //! `HKLM\Software\Vendor\App`. Registered on every platform; calls fail at
 //! runtime off Windows.
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 #[cfg(windows)]
 use codec::{View, parse_opts};
@@ -23,7 +23,7 @@ pub(crate) mod codec {
 
     use std::collections::HashMap;
 
-    use wscript_std::DynValue;
+    use jarrah_std::DynValue;
 
     // Registry value types (winnt.h). Mirrored here so the codec compiles and is
     // tested off Windows; `win` converts them to `REG_VALUE_TYPE`.
@@ -753,7 +753,7 @@ pub(crate) mod win {
         RegSetValueExW,
     };
     use windows::core::{HSTRING, PCWSTR, PWSTR};
-    use wscript_std::DynValue;
+    use jarrah_std::DynValue;
 
     /// Split `HKLM\Software\App` into the predefined hive handle and the
     /// subkey path. The `acl` module parses registry paths with it too.

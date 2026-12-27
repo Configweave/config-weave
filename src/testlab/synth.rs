@@ -342,7 +342,7 @@ pub fn synthesize(pb: &Playbook, pkg: &Package, test: &TestDecl) -> Result<Synth
 pub fn synthesize_resource(
     pb: &Playbook,
     key: &str,
-    props: &wscript_std::DynValue,
+    props: &jarrah_std::DynValue,
 ) -> Result<(SynthesizedTest, String), Diag> {
     let (package, resource) = key
         .split_once('.')
@@ -359,7 +359,7 @@ pub fn synthesize_resource(
     }
     copy_playbook_lib(pb, dir.path())?;
 
-    // A scenario prop is a wscript string either way, but a symbol param
+    // A scenario prop is a Jarrah string either way, but a symbol param
     // only validates written as `:name` — so the schema decides. An
     // unknown resource is left to the in-guest validation to name.
     let params = p
@@ -420,11 +420,11 @@ pub fn synthesize_gather(pb: &Playbook, package: &str) -> Result<SynthesizedTest
     Ok(SynthesizedTest { dir })
 }
 
-/// Render a wscript map value as a WCL `properties { … }` block.
+/// Render a Jarrah map value as a WCL `properties { … }` block.
 /// A top-level string for a key named
 /// in `symbols` (the resource's symbol-typed params) renders as `:name`.
-fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<String, Diag> {
-    use wscript_std::DynValue;
+fn render_props(props: &jarrah_std::DynValue, symbols: &[&str]) -> Result<String, Diag> {
+    use jarrah_std::DynValue;
     let map = match props {
         DynValue::Map(m) => m,
         DynValue::Null => {
@@ -458,8 +458,8 @@ fn render_props(props: &wscript_std::DynValue, symbols: &[&str]) -> Result<Strin
     Ok(out)
 }
 
-fn render_value(v: &wscript_std::DynValue) -> Result<String, Diag> {
-    use wscript_std::DynValue;
+fn render_value(v: &jarrah_std::DynValue) -> Result<String, Diag> {
+    use jarrah_std::DynValue;
     Ok(match v {
         DynValue::String(s) => format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\"")),
         DynValue::Int(i) => i.to_string(),
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn scenario_maps_and_nulls_are_wcl_literals() {
-        use wscript_std::DynValue;
+        use jarrah_std::DynValue;
 
         let map = DynValue::Map(
             [("items".into(), DynValue::List(vec![DynValue::Null]))]
@@ -691,7 +691,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
     #[test]
     fn renders_scenario_props_and_values() {
         use std::collections::HashMap;
-        use wscript_std::DynValue;
+        use jarrah_std::DynValue;
 
         // Scalars render to WCL literals; strings are quote-escaped.
         assert_eq!(render_value(&DynValue::Int(42)).unwrap(), "42");
@@ -713,7 +713,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
     #[test]
     fn a_symbol_param_renders_as_a_symbol_and_a_string_param_stays_quoted() {
         use std::collections::HashMap;
-        use wscript_std::DynValue;
+        use jarrah_std::DynValue;
 
         let mut m = HashMap::new();
         m.insert("ensure".to_string(), DynValue::String("absent".into()));
@@ -726,7 +726,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
     #[test]
     fn a_symbol_param_that_is_not_an_identifier_is_refused() {
         use std::collections::HashMap;
-        use wscript_std::DynValue;
+        use jarrah_std::DynValue;
 
         for bad in ["not-present", "1st", "", "a b"] {
             let mut m = HashMap::new();
@@ -744,7 +744,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
     #[test]
     fn a_synthesized_scenario_step_with_a_symbol_param_validates() {
         use std::collections::HashMap;
-        use wscript_std::DynValue;
+        use jarrah_std::DynValue;
 
         let src = tempfile::tempdir().unwrap();
         let pkg_dir = src.path().join("pkgs/tlab");

@@ -1,4 +1,4 @@
-//! Stage 5 of the validation pipeline (PRD §8): compile **every** wscript
+//! Stage 5 of the validation pipeline (PRD §8): compile **every** Jarrah
 //! script in the playbook against the full host context before anything
 //! runs, and enforce the entry-point contracts:
 //!
@@ -17,8 +17,8 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use wscript::{CompiledUnit, Context, ImportSpec, ResolvedSource, SourceResolver, UnitExt};
-use wscript_std::DynValue;
+use jarrah::{CompiledUnit, Context, ImportSpec, ResolvedSource, SourceResolver, UnitExt};
+use jarrah_std::DynValue;
 
 use crate::diag::Diag;
 use crate::hostapi::{ApplyResult, CheckResult};
@@ -30,8 +30,8 @@ use crate::model::{Playbook, ScriptSource};
 /// package, playbook `lib/` to all of them). A registered host module
 /// always wins over a file, so `use fs` still means the host API.
 ///
-/// wscript ships an `FsResolver` that does exactly this, but it looks for
-/// `{name}.wscript`; this repo standardised on the `.ws` extension, so
+/// Jarrah ships an `FsResolver` that does exactly this, but it looks for
+/// `{name}.jrh`; this repo standardised on the `.ws` extension, so
 /// resolution is re-implemented over that. Path imports
 /// (`use "./helpers.ws"`) carry their own extension and resolve relative
 /// to the importing file.
@@ -296,7 +296,7 @@ fn compile_one(
 
 /// `compile_one` over either kind of source. Embedded scripts compile from
 /// memory under a `<weave>/…` name, which is what diagnostics and the
-/// wscript source map then show.
+/// Jarrah source map then show.
 fn compile_script(
     ctx: &Context,
     resolver: &WeaveResolver,
@@ -316,7 +316,7 @@ fn compile_script(
         Err(failure) => {
             // Spans address the whole import graph, so the source map
             // decides which file each diagnostic is rendered against.
-            diags.extend(Diag::from_wscript(
+            diags.extend(Diag::from_jarrah(
                 &failure.diags,
                 &failure.sources,
                 &failure.source_map,
@@ -326,7 +326,7 @@ fn compile_script(
     }
 }
 
-/// Shared wscript code under `lib/` (`*.ws`) must compile too, and may
+/// Shared Jarrah code under `lib/` (`*.ws`) must compile too, and may
 /// import its siblings — `compile_one` passes the same resolver, so a
 /// helper that `use`s another helper validates here rather than failing
 /// later inside the resource that imports it.
@@ -391,7 +391,7 @@ fn entry_kind<R>(
     diags: &mut Vec<Diag>,
 ) -> Option<EntryKind>
 where
-    R: wscript::FromValue + wscript::ScriptType + 'static,
+    R: jarrah::FromValue + jarrah::ScriptType + 'static,
 {
     if unit.fn_handle::<(DynValue,), R>(name).is_ok() {
         return Some(EntryKind::Plain);

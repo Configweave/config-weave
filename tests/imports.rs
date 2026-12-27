@@ -255,7 +255,7 @@ fn a_broken_helper_fails_validation_even_when_unimported() {
     assert!(stderr.contains("orphan.ws"), "{stderr}");
 }
 
-/// `regex` and `xml` are re-exported from wscript-std alongside `json`
+/// `regex` and `xml` are re-exported from jarrah-std alongside `json`
 /// and `toml`; this proves both reach a resource script rather than only
 /// appearing in the interface file.
 #[test]

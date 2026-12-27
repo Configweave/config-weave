@@ -5,7 +5,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
-use wscript::Module;
+use jarrah::Module;
 
 /// Narrow script ints to bytes, rejecting anything outside 0..=255 rather
 /// than truncating it into a different byte.

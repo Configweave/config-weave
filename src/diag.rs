@@ -1,6 +1,6 @@
 //! Diagnostics: everything `validate` (and the implicit validation phase of
 //! every run) can report. Diagnostics render through miette so WCL parse
-//! errors, schema violations, engine-side structural errors and wscript
+//! errors, schema violations, engine-side structural errors and Jarrah
 //! compile errors all look the same on the terminal.
 
 use std::path::Path;
@@ -110,21 +110,21 @@ impl Diag {
         }
     }
 
-    /// Wrap wscript compile diagnostics.
+    /// Wrap Jarrah compile diagnostics.
     ///
     /// Spans are global offsets into a virtual address space covering
     /// every file of the import graph, so each is routed through the
     /// `SourceMap` to find the file it belongs to and rebased local to it.
     /// Without this, an error inside an imported helper renders against
     /// the importing file's text — wrong path, wrong line, wrong snippet.
-    pub fn from_wscript(
-        diags: &[wscript::Diagnostic],
+    pub fn from_jarrah(
+        diags: &[jarrah::Diagnostic],
         sources: &[(String, String)],
-        map: &wscript::SourceMap,
+        map: &jarrah::SourceMap,
     ) -> Vec<Diag> {
         diags
             .iter()
-            .filter(|d| d.severity == wscript::Severity::Error)
+            .filter(|d| d.severity == jarrah::Severity::Error)
             .map(|d| {
                 // Whichever file the primary span lands in is the source
                 // the report renders against.
@@ -142,7 +142,7 @@ impl Diag {
                         None => (String::from("<script>"), "", 0),
                     },
                 };
-                let rebase = |s: &wscript::Span| {
+                let rebase = |s: &jarrah::Span| {
                     (s.lo.saturating_sub(base) as usize)..(s.hi.saturating_sub(base) as usize)
                 };
 

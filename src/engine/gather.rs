@@ -5,7 +5,7 @@
 
 use std::collections::HashMap;
 
-use wscript_std::DynValue;
+use jarrah_std::DynValue;
 
 use crate::convert::{
     FieldValueError, canonicalise, dyn_to_wcl_returns, field_value_dyn, returns_symbol_violations,
@@ -23,7 +23,7 @@ use super::vars::{Origin, VarStore};
 pub fn run(
     pb: &Playbook,
     scripts: &ScriptSet,
-    ctx: &wscript::Context,
+    ctx: &jarrah::Context,
     store: &mut VarStore,
     events: &EventSink,
 ) -> Result<(), Vec<Diag>> {
@@ -176,7 +176,7 @@ fn returns_for(pb: &Playbook, key: &str) -> Vec<crate::model::ReturnDecl> {
 /// subcommand.
 pub fn run_single(
     scripts: &ScriptSet,
-    ctx: &wscript::Context,
+    ctx: &jarrah::Context,
     key: &str,
     params: DynValue,
 ) -> Result<DynValue, String> {
