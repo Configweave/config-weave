@@ -1,18 +1,13 @@
-# CLAUDE.md
+# config-weave
 
-Project context for Claude Code.
+Follow [AGENTS.md](AGENTS.md) for branches, pull requests, commit subjects,
+validation and releases.
 
-## Project Purpose
+## Project purpose
 
-**config-weave** is a configuration management tool. This is a fresh
-rewrite; the product requirements live in `docs/PRD.md` — read that first;
-it is the source of truth for design and scope.
-
-Earlier attempts are archived under github.com/wiltaylor/.graveyard-private
-(`config-weave`, `config-weave-old`, `configweave-zig`, `config-weave-2`).
-The most recent (`config-weave-2`) was a single-binary Rust tool driven by
-WCL playbooks with wscript check/apply scripts. Consult them for prior art
-only — the PRD overrides anything they did.
+**config-weave** is a single-binary Rust configuration management tool
+driven by WCL playbooks and wscript check/apply scripts. Read
+[the PRD](docs/PRD.md) first for design and scope.
 
 ## Status
 
@@ -22,7 +17,7 @@ classes, full host API (Linux + Windows modules), three output modes with
 NDJSON file logging, and authoring/docs (`wscripti`, `init`, `docs`).
 Post-v1: `config-weave test` (the testlab, `src/testlab/`) runs package
 convergence tests in disposable vmlab instances (shelling out to the
-sibling `../vmlab` CLI) — a `test` block declares either `image` (an OCI
+`vmlab` CLI) — a `test` block declares either `image` (an OCI
 ref, run as a vmlab container: linux, seconds) or `template` (a vmlab
 template ref, run as a full VM: linux or windows, real init, reboots).
 vmlab is the only backend; the docker/podman one was removed 2026-07-26.
@@ -93,29 +88,25 @@ sibling path deps — declared once in `[workspace.dependencies]` so the CLI and
 `docjson/` cannot disagree about which `wcl_lang` they build against.
 `wcl_lang` is pinned to a release tag in `Cargo.toml`; bump it by editing the
 tag. `wscript` tracks `main`, pinned by `Cargo.lock`; bump it deliberately with
-`cargo update -p wscript`. No sibling checkout is needed to build, which is what lets a
-ticket worktree (`.tree/<ticket-id>`, where a relative `../` path resolves to
-nothing) build at all. To develop across repos, put a `[patch]` section in a
-**gitignored** `.cargo/config.toml` pointing those git URLs at local paths.
+`cargo update -p wscript`. A build needs no sibling checkout.
+For local development across repositories, put git URL overrides in a
+`[patch]` section of `.cargo/config.toml` and exclude that file locally
+from Git.
 
-## Conventions
+## Development conventions
 
-- Ticket work, driven by the aciddog kanban board, happens on a branch named
-  for the ticket id (`t-…`) in that ticket's worktree at `.tree/<ticket-id>`.
-  Committing directly to `main` is allowed; run `just ci::check` first.
-- **just** as command runner: `just build` / `just release` (cross-builds both
-  PRD targets + checksums). The merge bar lives in the `ci` module: `just
-  ci::check` runs the whole gate (lint, Windows compile check, format check,
-  tests), `just ci::lint` / `ci::windows` / `ci::fmt-check` / `ci::test` run one
-  part — `.github/workflows/ci.yml` calls those recipes rather than restating
-  their commands.
-- Releases are trailer-gated in CI (same scheme as WCL/vmlab): land a commit on
-  `main` carrying a `pre-release: true` (→ vX.Y.Z-alpha) or `release: true`
-  (→ vX.Y.Z) trailer; CI bumps from the last tag by conventional commits,
-  cross-builds via `just release`, tags, and publishes a GitHub release. CI
-  reads the trailer off the head commit of the push, so when merging a release
-  PR the trailer has to be in the commit that actually lands — put it in the
-  squash-commit message, not only in an intermediate branch commit.
+Use `just build` for a debug build. Include tests for changed behavior
+and update the relevant reference docs when changing a public interface.
+
+- For a built-in resource, declare it in `src/builtin/package.wcl`, implement
+  `check` and `apply` in a script alongside it and add the script to
+  `SCRIPTS` in `src/builtin.rs`. Follow `src/builtin/execute.ws` for the
+  result types. The engine checks convergence again after applying.
+- For a wscript host module, implement `module()` under `src/hostapi/`,
+  declare the module in `src/hostapi/mod.rs` and register it in
+  `base_context()`. Register the same API on every platform so validation
+  and generated `.wscripti` files agree. Gate platform-specific implementations
+  with `cfg` and return a runtime error on unsupported platforms.
 
 ## Agent skills
 

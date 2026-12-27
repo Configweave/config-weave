@@ -874,7 +874,10 @@ mod tests {
             &script,
             format!(
                 "#!/bin/sh\necho \"$(pwd) $*\" >> '{}'\n\
-                 case \"$*\" in *hang-ready*) exec sleep 5 ;; esac\nexit 0\n",
+                 case \"$*\" in\n\
+                   *retry-ready*) if mkdir tried; then echo inactive >&2; exit 3; fi; exec sleep 5 ;;\n\
+                   *hang-ready*) exec sleep 5 ;;\n\
+                 esac\nexit 0\n",
                 log.display()
             ),
         )
@@ -920,6 +923,32 @@ mod tests {
         .unwrap_err();
         assert!(err.message.contains("timed out"), "{}", err.message);
         assert!(start.elapsed() < Duration::from_secs(3));
+        assert!(
+            err.message.contains("no attempt completed"),
+            "{}",
+            err.message
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ready_timeout_keeps_the_last_completed_attempt() {
+        let (_tmp, instance, _) = provision_stub();
+        let guest = crate::testlab::guest::Guest::new(&instance);
+        let wd = guest.test_work("ready").unwrap();
+        let err = crate::testlab::runner::await_ready(
+            &wd,
+            "retry-ready",
+            Duration::from_secs(1),
+            Duration::ZERO,
+        )
+        .unwrap_err();
+        assert!(err.message.contains("timed out"), "{}", err.message);
+        assert!(
+            err.message.contains("last exit 3: inactive"),
+            "{}",
+            err.message
+        );
     }
 
     #[cfg(unix)]
