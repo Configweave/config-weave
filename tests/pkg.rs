@@ -320,7 +320,7 @@ fn a_failed_update_keeps_the_old_package_and_the_other_updates() {
     // The broken package is untouched, on disk and in repo.wcl.
     let now = std::fs::read_to_string(pb.join("pkgs/example/package.wcl")).unwrap();
     assert_eq!(now, old_wcl);
-    assert!(pb.join("pkgs/example/resources/file_present.ws").is_file());
+    assert!(pb.join("pkgs/example/resources/file_present.jrh").is_file());
     assert!(!pb.join("pkgs/example/new.txt").exists());
     assert_eq!(recorded_commit(&pb, "example"), before);
 

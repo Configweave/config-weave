@@ -394,7 +394,8 @@ fn a_lib_file_is_checked_with_each_ending() {
         );
         let (code, stdout, stderr) = run_in(dir.path(), &["check", ".", "p"]);
         assert_eq!(code, 2, "{stdout}{stderr}");
-        assert!(stderr.contains(&format!("orphan.{ext}")), "{stderr}");
+        let errors = |l: &str| !l.starts_with("warning: ") && l.contains(&format!("orphan.{ext}"));
+        assert!(stderr.lines().any(errors), "{stderr}");
         assert!(
             stderr.contains("shadowed by the host module 'fs'"),
             "{stderr}"

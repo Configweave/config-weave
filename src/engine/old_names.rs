@@ -84,7 +84,9 @@ impl OldNames {
                 .entry(key(path))
                 .and_modify(|old| old.ignored_for = None)
                 .or_insert_with(|| OldName {
-                    path: path.to_path_buf(),
+                    // `use "./x.ws"` leaves a `.` in the middle, which
+                    // `components` drops.
+                    path: path.components().collect(),
                     ignored_for: None,
                 });
         }
