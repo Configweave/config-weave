@@ -258,6 +258,16 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   parse is quoted too. Line numbers stay right; a column after a masked
   value on the same line counts the mask, not the value. A `CWENC1` blob
   stays visible.
+  A call that is not written correctly is masked as well: `secret('x')`,
+  `secret(x)`, `secret "x"`. Where the end of the argument is not clear, the
+  rest of the line is hidden, because too much hidden is better than too
+  little; that also applies to text that only looks like a call. Every call
+  is masked from its own start, so an earlier `secret(` in a string cannot
+  shift the quotes of a later one. A message can name a word of such an
+  argument (`found identifier '…'`), also when it points into another file:
+  `secrets::sources` gives each file it reads to `mask::withhold`, and `Diag`
+  replaces the quoted words with `***`. A bare `secret x` counts as a call
+  only where an expression starts.
 
 ## Composites (post-v1 extension)
 
@@ -865,7 +875,33 @@ The decision and the rejected alternatives are ADR 0002
   `std::fs::OpenOptions` that still writes the file, so it lstats and
   refuses any symlink or reparse point, then opens: check-then-open, not
   atomic. `write`, `write_bytes`, `append` and `read` still follow.
-- `fs::read_with` / `read_bytes_with` take the same `{follow_symlinks}`
+- `follow_symlinks` of the two write functions also takes `"never"` and
+  `"trusted"` (Linux only, `Err` elsewhere), for a path below a directory of
+  another user (`src/hostapi/fswalk.rs`). `"never"` refuses a symlink in any
+  part. `"trusted"` follows one of root or of the running account, and one of
+  another user only when the directory that gets the file belongs to that
+  user, the rule of `lib/links.ws` in config-weave-pkgs.
+  - Each part is opened with `openat` and `O_NOFOLLOW`, relative to the
+    directory before it. A link is opened itself (`O_PATH`), and its owner
+    and text are read from that descriptor. `openat2` could do `"never"`
+    but not `"trusted"`, so one walk serves both, on every kernel.
+  - `"trusted"` refuses another user's link in a sticky, world-writable
+    directory, as `fs.protected_symlinks` does: the walk reads links
+    itself, so the kernel's check does not run.
+  - The write is always a new file (`O_EXCL`, a random name) and
+    `renameat` in the open directory. There is no direct write: what a
+    rename cannot replace is an `Err`, and a hard link is detached.
+  - `owner` and `group` (values as for `chown`) exist only with these
+    values. They and `mode` also apply to a file that exists, unlike `mode`
+    elsewhere, because a `chmod` or `chown` after the call would go by path
+    again. They are set before the contents are written.
+  - With `mode`, `owner` or `group` the old file's ACL is not copied, because
+    it would let its users in beside the requested mode. Other extended
+    attributes are. Without a `mode` the group bits then come from the ACL's
+    entry for the owning group, not from its mask. A new file with a `mode`
+    drops what the directory's default ACL gave it. Without one it keeps
+    that, as any created file.
+- `fs::read_with` / `read_bytes_with` take the boolean `{follow_symlinks}`
   option and bind it the same way (`O_NOFOLLOW` read-only open on Unix,
   check-then-open on Windows). `read_with` errors on invalid UTF-8, as
   `read` does.

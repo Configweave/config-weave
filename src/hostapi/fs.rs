@@ -66,9 +66,13 @@ pub fn module() -> Module {
     );
     m.doc_next(
         "Write text to a file, replacing its contents, with options {follow_symlinks: bool, \
-         mode: int or octal string}. follow_symlinks false refuses a final symlink instead of \
-         writing through it. mode (Unix only) sets the permission bits of a file that the call \
-         creates; an existing file keeps its mode",
+         \"never\" or \"trusted\", mode: int or octal string, owner, group: name or id}. \
+         follow_symlinks false refuses a final symlink instead of writing through it. \"never\" \
+         (Linux only) refuses a symlink in any part of the path; \"trusted\" (Linux only) \
+         follows one of root or of the running account, and one of another user only into a \
+         directory of that user. mode (Unix only) sets the permission bits of a file that the \
+         call creates; an existing file keeps its mode. With \"never\" and \"trusted\", mode, \
+         owner and group also apply to an existing file",
     );
     m.fn_(
         "write_with",
@@ -78,9 +82,13 @@ pub fn module() -> Module {
     );
     m.doc_next(
         "Write bytes to a file, replacing its contents, with options {follow_symlinks: bool, \
-         mode: int or octal string}. follow_symlinks false refuses a final symlink instead of \
-         writing through it. mode (Unix only) sets the permission bits of a file that the call \
-         creates; an existing file keeps its mode",
+         \"never\" or \"trusted\", mode: int or octal string, owner, group: name or id}. \
+         follow_symlinks false refuses a final symlink instead of writing through it. \"never\" \
+         (Linux only) refuses a symlink in any part of the path; \"trusted\" (Linux only) \
+         follows one of root or of the running account, and one of another user only into a \
+         directory of that user. mode (Unix only) sets the permission bits of a file that the \
+         call creates; an existing file keeps its mode. With \"never\" and \"trusted\", mode, \
+         owner and group also apply to an existing file",
     );
     m.fn_(
         "write_bytes_with",
@@ -233,25 +241,53 @@ fn lexists(path: &str) -> bool {
     std::fs::symlink_metadata(path).is_ok()
 }
 
-#[derive(Debug)]
-struct WriteOpts {
-    follow: bool,
-    /// The permission bits of a file that the write creates.
-    mode: Option<u32>,
+/// The values of `follow_symlinks` that hold for each part of the path.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) enum LinkRule {
+    Never,
+    /// A link of root or of the running account is followed, a link of
+    /// another user only when it leads to a directory of that same user.
+    Trusted,
 }
 
-fn parse_write_opts(opts: &DynValue) -> Result<WriteOpts, String> {
+#[derive(Debug)]
+pub(super) struct WriteOpts {
+    /// Whether a final symlink is followed, when `rule` is not set.
+    follow: bool,
+    rule: Option<LinkRule>,
+    /// The permission bits of a file that the write creates. With `rule`,
+    /// these three also apply to a file that exists.
+    pub(super) mode: Option<u32>,
+    pub(super) owner: Option<u32>,
+    pub(super) group: Option<u32>,
+}
+
+pub(super) fn parse_write_opts(opts: &DynValue) -> Result<WriteOpts, String> {
     let mut out = WriteOpts {
         follow: true,
+        rule: None,
         mode: None,
+        owner: None,
+        group: None,
     };
     for (key, value) in opts_map(opts, "write")? {
         match key.as_str() {
-            "follow_symlinks" => out.follow = parse_follow(value)?,
+            "follow_symlinks" => match value {
+                DynValue::Bool(b) => out.follow = *b,
+                DynValue::String(s) if s == "never" => out.rule = Some(LinkRule::Never),
+                DynValue::String(s) if s == "trusted" => out.rule = Some(LinkRule::Trusted),
+                other => {
+                    return Err(format!(
+                        "follow_symlinks must be a bool, \"never\" or \"trusted\", got {other:?}"
+                    ));
+                }
+            },
+            "owner" => out.owner = parse_owner(value)?,
+            "group" => out.group = parse_group(value)?,
             "mode" => out.mode = Some(parse_mode(value)?),
             other => {
                 return Err(format!(
-                    "unknown write option '{other}' (expected follow_symlinks or mode)"
+                    "unknown write option '{other}' (expected follow_symlinks, mode, owner or group)"
                 ));
             }
         }
@@ -259,7 +295,33 @@ fn parse_write_opts(opts: &DynValue) -> Result<WriteOpts, String> {
     if cfg!(not(unix)) && out.mode.is_some() {
         return Err("the write option 'mode' is only available on Unix".to_string());
     }
+    if out.rule.is_none() && (out.owner.is_some() || out.group.is_some()) {
+        return Err(
+            "the write options 'owner' and 'group' need follow_symlinks \"never\" or \"trusted\""
+                .to_string(),
+        );
+    }
     Ok(out)
+}
+
+#[cfg(unix)]
+fn parse_owner(value: &DynValue) -> Result<Option<u32>, String> {
+    resolve_id(value, "owner", lookup_uid)
+}
+
+#[cfg(unix)]
+fn parse_group(value: &DynValue) -> Result<Option<u32>, String> {
+    resolve_id(value, "group", lookup_gid)
+}
+
+#[cfg(not(unix))]
+fn parse_owner(_value: &DynValue) -> Result<Option<u32>, String> {
+    Err("the write option 'owner' is only available on Unix".to_string())
+}
+
+#[cfg(not(unix))]
+fn parse_group(_value: &DynValue) -> Result<Option<u32>, String> {
+    Err("the write option 'group' is only available on Unix".to_string())
 }
 
 fn parse_read_opts(opts: &DynValue) -> Result<bool, String> {
@@ -301,8 +363,40 @@ fn parse_follow(value: &DynValue) -> Result<bool, String> {
 
 /// With `follow_symlinks: false` a root-run write into a user-owned tree
 /// cannot be redirected by a planted link, as with `chown`.
-fn write_with(path: &str, content: &[u8], opts: &DynValue) -> Result<(), String> {
-    write_file(path, content, &parse_write_opts(opts)?)
+pub(super) fn write_with(path: &str, content: &[u8], opts: &DynValue) -> Result<(), String> {
+    let opts = parse_write_opts(opts)?;
+    match opts.rule {
+        Some(rule) => write_checked(path, content, rule, &opts),
+        None => write_file(path, content, &opts),
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn write_checked(
+    path: &str,
+    content: &[u8],
+    rule: LinkRule,
+    opts: &WriteOpts,
+) -> Result<(), String> {
+    super::fswalk::write(path, content, rule, opts)
+}
+
+/// Without a way to open a path part by part, a check could only come before
+/// the open. That is less than these values promise, so they are an error.
+#[cfg(not(target_os = "linux"))]
+fn write_checked(
+    path: &str,
+    _content: &[u8],
+    rule: LinkRule,
+    _opts: &WriteOpts,
+) -> Result<(), String> {
+    let value = match rule {
+        LinkRule::Never => "never",
+        LinkRule::Trusted => "trusted",
+    };
+    Err(format!(
+        "cannot write {path}: follow_symlinks \"{value}\" is not supported on this platform, only on Linux"
+    ))
 }
 
 /// The bytes are checked before the target is touched.
@@ -501,7 +595,7 @@ fn replace(
     };
     if let Some((old_file, old_meta)) = old {
         let keep = || -> std::io::Result<()> {
-            copy_xattrs(old_file, tmp.as_file())?;
+            copy_xattrs(old_file, tmp.as_file(), true)?;
             let new = tmp.as_file().metadata()?;
             if (new.uid(), new.gid()) != (old_meta.uid(), old_meta.gid()) {
                 std::os::unix::fs::fchown(
@@ -525,17 +619,21 @@ fn replace(
     {
         return not_here(e);
     }
-    // Without the sync some file systems keep the rename but not the
-    // contents after a power loss. Some cannot sync at all.
-    match tmp.as_file().sync_all() {
-        Err(e) if !matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => {
-            return Err(e);
-        }
-        _ => {}
-    }
+    sync_file(tmp.as_file())?;
     match tmp.persist(target) {
         Ok(_) => Ok(true),
         Err(e) => not_here(e.error),
+    }
+}
+
+/// Without the sync some file systems keep the rename but not the contents
+/// after a power loss. Some cannot sync at all.
+#[cfg(unix)]
+pub(super) fn sync_file(file: &std::fs::File) -> std::io::Result<()> {
+    use std::io::ErrorKind;
+    match file.sync_all() {
+        Err(e) if !matches!(e.kind(), ErrorKind::InvalidInput | ErrorKind::Unsupported) => Err(e),
+        _ => Ok(()),
     }
 }
 
@@ -556,23 +654,31 @@ fn resolve_final_symlink(path: &Path) -> std::io::Result<std::path::PathBuf> {
     Err(std::io::Error::from_raw_os_error(libc::ELOOP))
 }
 
-/// Give `to` the extended attributes of `from`: ACLs, the SELinux label and
-/// user attributes, all of which a write in place keeps.
 #[cfg(target_os = "linux")]
-fn copy_xattrs(from: &std::fs::File, to: &std::fs::File) -> std::io::Result<()> {
+pub(super) const ACL: &std::ffi::CStr = c"system.posix_acl_access";
+
+/// Give `to` the extended attributes of `from`: ACLs, the SELinux label and
+/// user attributes, all of which a write in place keeps. Without `acl`, `to`
+/// has no ACL afterwards, neither of `from` nor of its directory.
+#[cfg(target_os = "linux")]
+pub(super) fn copy_xattrs(
+    from: &std::fs::File,
+    to: &std::fs::File,
+    acl: bool,
+) -> std::io::Result<()> {
     use std::os::fd::AsRawFd;
-    const ACL: &std::ffi::CStr = c"system.posix_acl_access";
     // A write in place drops file capabilities, and the kernel keeps the
     // integrity hashes itself.
     const SKIP: [&std::ffi::CStr; 3] = [c"security.capability", c"security.ima", c"security.evm"];
-    let names = xattr_names(from)?;
+    let mut names = xattr_names(from)?;
+    if !acl {
+        // Each kind of ACL is in this namespace, also the one of NFSv4.
+        names.retain(|n| !n.as_bytes().starts_with(b"system."));
+    }
     let new_names = xattr_names(to)?;
     // From the directory's default ACL: access that the old file denied.
-    if new_names.iter().any(|n| n.as_c_str() == ACL) && !names.iter().any(|n| n.as_c_str() == ACL) {
-        // SAFETY: an open descriptor and a NUL-terminated name.
-        if unsafe { libc::fremovexattr(to.as_raw_fd(), ACL.as_ptr()) } != 0 {
-            return Err(std::io::Error::last_os_error());
-        }
+    if !names.iter().any(|n| n.as_c_str() == ACL) {
+        remove_acl(to)?;
     }
     for name in names.iter().filter(|n| !SKIP.contains(&n.as_c_str())) {
         let value = xattr_value(from, name)?;
@@ -599,13 +705,28 @@ fn copy_xattrs(from: &std::fs::File, to: &std::fs::File) -> std::io::Result<()> 
 }
 
 #[cfg(all(unix, not(target_os = "linux")))]
-fn copy_xattrs(_from: &std::fs::File, _to: &std::fs::File) -> std::io::Result<()> {
+fn copy_xattrs(_from: &std::fs::File, _to: &std::fs::File, _acl: bool) -> std::io::Result<()> {
+    Ok(())
+}
+
+/// The permission bits stay, and the group bits are then those of the group
+/// itself. With an ACL they are its mask.
+#[cfg(target_os = "linux")]
+pub(super) fn remove_acl(file: &std::fs::File) -> std::io::Result<()> {
+    use std::os::fd::AsRawFd;
+    if !xattr_names(file)?.iter().any(|n| n.as_c_str() == ACL) {
+        return Ok(());
+    }
+    // SAFETY: an open descriptor and a NUL-terminated name.
+    if unsafe { libc::fremovexattr(file.as_raw_fd(), ACL.as_ptr()) } != 0 {
+        return Err(std::io::Error::last_os_error());
+    }
     Ok(())
 }
 
 /// Empty on a file system without extended attributes.
 #[cfg(target_os = "linux")]
-fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> {
+pub(super) fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> {
     use std::os::fd::AsRawFd;
     let list = read_xattr(|buf, len| {
         // SAFETY: `buf` is null with length 0, or valid for `len` bytes.
@@ -623,7 +744,7 @@ fn xattr_names(file: &std::fs::File) -> std::io::Result<Vec<std::ffi::CString>> 
 }
 
 #[cfg(target_os = "linux")]
-fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
+pub(super) fn xattr_value(file: &std::fs::File, name: &std::ffi::CStr) -> std::io::Result<Vec<u8>> {
     use std::os::fd::AsRawFd;
     read_xattr(|buf, len| {
         // SAFETY: as in `xattr_names`; `name` is NUL-terminated.
@@ -1318,9 +1439,13 @@ mod tests {
         };
         assert_eq!(
             bad("follow_symlink", DynValue::Bool(false)),
-            "unknown write option 'follow_symlink' (expected follow_symlinks or mode)"
+            "unknown write option 'follow_symlink' (expected follow_symlinks, mode, owner or group)"
         );
         assert!(bad("follow_symlinks", DynValue::Int(0)).starts_with("follow_symlinks must be"));
+        assert!(
+            bad("follow_symlinks", DynValue::String("no".into()))
+                .starts_with("follow_symlinks must be")
+        );
         assert!(bad("mode", DynValue::String("rw".into())).starts_with("mode must be"));
         assert!(parse_write_opts(&DynValue::Int(1)).is_err());
         assert!(parse_write_opts(&DynValue::Null).unwrap().follow);

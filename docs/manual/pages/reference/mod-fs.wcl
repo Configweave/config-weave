@@ -102,8 +102,9 @@ PROSE
   table {
     rows:
       | "Key" | "Type" | "Default" | "Meaning" |
-      | "`follow_symlinks`" | "bool" | "`true`" | "`false` refuses a final symlink with `Err` instead of writing through it" |
-      | "`mode`" | "int or string" | "from the umask" | "Unix permission bits of a file that the call creates, as `chmod` takes them. An existing file keeps its mode" |
+      | "`follow_symlinks`" | "bool or string" | "`true`" | "`false` refuses a final symlink with `Err` instead of writing through it. `\"never\"` and `\"trusted\"` hold for every part of the path, see below. Linux only" |
+      | "`mode`" | "int or string" | "from the umask" | "Unix permission bits of a file that the call creates, as `chmod` takes them. An existing file keeps its mode, except with `\"never\"` and `\"trusted\"`" |
+      | "`owner`, `group`" | "name, id or null" | "null" | "Owner and group of the file, as `chown` takes them. Only with `\"never\"` and `\"trusted\"`" |
   }
 
   p <<'PROSE'
@@ -136,6 +137,51 @@ PROSE
     source = <<'SRC'
 let no_follow = Value::Map(#{"follow_symlinks": Value::Bool(false)})
 fs::write_with("/home/alice/.ssh/authorized_keys", keys, no_follow)?
+SRC
+  }
+
+  h3 "Symlinks in every part of the path"
+
+  p <<'PROSE'
+Two more values of `follow_symlinks` hold for the directories of the path
+too. Use them when a root-run script writes below a directory of another
+user. They need Linux: on Windows both return `Err`.
+PROSE
+
+  table {
+    rows:
+      | "Value" | "Meaning" |
+      | "`Value::String(\"never\")`" | "a symlink in any part of the path is an `Err`" |
+      | "`Value::String(\"trusted\")`" | "a symlink of root or of the account that runs config-weave is followed. A symlink of another user is followed only when the directory that gets the file belongs to that same user, and never from a sticky, world-writable directory such as `/tmp`. Any other symlink is an `Err`" |
+  }
+
+  p <<'PROSE'
+The path is opened one part at a time, each relative to the open directory
+before it, and the file is created and renamed in the open directory. The
+checks thus have no race: a path that changes during the call does not
+redirect the write. The error names the symlink.
+PROSE
+
+  p <<'PROSE'
+With these two values the call always writes a temporary file and renames it
+over the target:
+PROSE
+
+  list {
+    li "`mode`, `owner` and `group` also apply to a file that exists. They are set on the temporary file before the contents are written, so no `chmod` or `chown` is needed after the call. What you leave out, an existing file keeps. A new `owner` or `group` without a `mode` drops the setuid and setgid bits."
+    li "An existing file keeps its ACL only when none of `mode`, `owner` and `group` is given. With any of them the new file has no ACL, so only the owner, group and mode decide who can read it. Without a `mode` it then keeps the access that the owning group had. A new file with a `mode` takes no ACL from the directory's default ACL. A new file without one does."
+    li "There is no direct write. A target that a rename cannot replace, such as a bind mount, is an `Err`, and so is a target that is not a regular file. Of a file with several hard links only the named one is replaced."
+    li "The parent directory must exist."
+  }
+
+  code rust {
+    source = <<'SRC'
+let opts = Value::Map(#{
+    "follow_symlinks": Value::String("trusted"),
+    "mode": Value::String("0600"),
+    "owner": Value::String("alice"),
+})
+fs::write_with("/home/alice/.config/app/token", token, opts)?
 SRC
   }
 
