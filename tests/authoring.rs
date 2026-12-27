@@ -1,5 +1,5 @@
 //! M7 gate: init → validate → docs produces a browsable site; wscripti emits
-//! the full host API for the LSP/wscript-check authoring loop.
+//! the full host API for the LSP/jarrah-check authoring loop.
 
 use std::path::PathBuf;
 use std::process::Command;

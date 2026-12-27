@@ -55,7 +55,7 @@ pub fn init(dir: &Path) -> Result<(), Diag> {
     // `config-weave pkg` clones package repos here.
     write(".gitignore", ".repo-cache/\n")?;
 
-    // Authoring support: the LSP and `wscript check` pick these up.
+    // Authoring support: the LSP and `jarrah check` pick these up.
     wscripti(dir)?;
     Ok(())
 }

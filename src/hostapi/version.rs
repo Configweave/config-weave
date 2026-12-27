@@ -11,8 +11,8 @@
 use std::cmp::Ordering;
 use std::collections::HashMap;
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 /// A range version with fewer numeric parts than this is a partial: under
 /// any operator, and as a hyphen-range upper bound, it names the x-range of

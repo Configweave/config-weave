@@ -1,7 +1,7 @@
 # The merge bar: everything a change must pass before it can land on main.
 #
 # Self-sufficient from a clean checkout — the cross-repo deps (wcl_lang,
-# wscript, wscript-std) are GitHub git dependencies pinned by Cargo.lock, so
+# jarrah, jarrah-std) are GitHub git dependencies pinned by Cargo.lock, so
 # no sibling checkout and no prior build step is assumed.
 #
 # The testlab suites (`just test-lab`, `just test-lab-vm`, `just test-ad`,

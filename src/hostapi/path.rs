@@ -3,7 +3,7 @@
 
 use std::path::{Component, Path, PathBuf};
 
-use wscript::Module;
+use jarrah::Module;
 
 pub fn module() -> Module {
     let mut m = Module::new("path");

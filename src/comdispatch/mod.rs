@@ -28,7 +28,7 @@ use windows::Win32::System::Variant::{
 };
 use windows::core::{BSTR, GUID, HSTRING, IUnknown, Interface, PCWSTR};
 
-use wscript_std::DynValue;
+use jarrah_std::DynValue;
 
 use crate::hostapi::com::enumeration::{Next, classify};
 

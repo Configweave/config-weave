@@ -841,8 +841,8 @@ fn emit_example(w: &mut String, body: &str) {
 fn default_literal(p: &ParamDecl) -> Option<String> {
     let d = p.default.as_ref()?;
     match (p.ty, d) {
-        (CoarseType::Symbol, wscript_std::DynValue::String(s)) => Some(format!(":{s}")),
-        (CoarseType::Duration, wscript_std::DynValue::Int(ns)) => Some(duration_literal(*ns)),
+        (CoarseType::Symbol, jarrah_std::DynValue::String(s)) => Some(format!(":{s}")),
+        (CoarseType::Duration, jarrah_std::DynValue::Int(ns)) => Some(duration_literal(*ns)),
         _ => Some(crate::convert::canonicalise(d)),
     }
 }

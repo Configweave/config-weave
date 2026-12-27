@@ -11,8 +11,8 @@
 
 use std::time::{Duration, Instant};
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 #[cfg(not(windows))]
 const NOT_WINDOWS: &str = "the 'service' module is only available on Windows (v1); use \

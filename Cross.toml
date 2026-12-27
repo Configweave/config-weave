@@ -4,7 +4,7 @@
 #   cross build --release --target x86_64-pc-windows-gnu
 #   cross build --release --target x86_64-unknown-linux-musl
 #
-# WCL and wscript are GitHub git dependencies, so cargo fetches them into
+# WCL and Jarrah are GitHub git dependencies, so cargo fetches them into
 # the container's own registry cache — nothing needs mounting.
 
 # Keep container artifacts out of the host target dir (build scripts are

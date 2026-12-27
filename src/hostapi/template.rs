@@ -10,11 +10,11 @@
 
 use std::error::Error;
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 /// Convert a `DynValue` into a `serde_json::Value` so it can seed a Tera
-/// context. Mirrors `wscript-std`'s `json::to_json` (which is crate-private).
+/// context. Mirrors `jarrah-std`'s `json::to_json` (which is crate-private).
 fn to_json(v: &DynValue) -> serde_json::Value {
     match v {
         DynValue::Null => serde_json::Value::Null,

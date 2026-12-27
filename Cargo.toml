@@ -6,12 +6,12 @@ default-members = ["."]
 
 # Declare GitHub dependencies once so the CLI and docjson agree about
 # which wcl_lang they build against. wcl_lang is pinned to a release tag:
-# bump it by editing the tag. wscript tracks main; Cargo.lock pins the
-# commit and `cargo update -p wscript` bumps it.
+# bump it by editing the tag. jarrah tracks main; Cargo.lock pins the
+# commit and `cargo update -p jarrah` bumps it.
 [workspace.dependencies]
 wcl_lang = { git = "https://github.com/wiltaylor/wcl.git", tag = "v0.43.0-alpha" }
-wscript = { git = "https://github.com/Configweave/wscript.git", branch = "main" }
-wscript-std = { git = "https://github.com/Configweave/wscript.git", branch = "main" }
+jarrah = { git = "https://github.com/Configweave/jarrah.git", branch = "main" }
+jarrah-std = { git = "https://github.com/Configweave/jarrah.git", branch = "main" }
 
 [package]
 name = "config-weave"
@@ -23,8 +23,8 @@ description = "Single-binary configuration management driven by WCL playbooks an
 [dependencies]
 wcl_lang = { workspace = true }
 weave-docjson = { path = "docjson" }
-wscript = { workspace = true }
-wscript-std = { workspace = true }
+jarrah = { workspace = true }
+jarrah-std = { workspace = true }
 
 clap = { version = "4", features = ["derive"] }
 petgraph = "0.8"

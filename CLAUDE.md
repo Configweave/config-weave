@@ -83,12 +83,12 @@ Binary crate per PRD §14: `model/` (WCL loading + schema validation),
 VARIANT marshalling), `docsgen`, `scaffold` (wscripti/init), `vocab/` (the
 embedded WCL schema served as system imports).
 
-`wcl_lang`, `wscript` and `wscript-std` are **GitHub git dependencies**, not
+`wcl_lang`, `jarrah` and `jarrah-std` are **GitHub git dependencies**, not
 sibling path deps — declared once in `[workspace.dependencies]` so the CLI and
 `docjson/` cannot disagree about which `wcl_lang` they build against.
 `wcl_lang` is pinned to a release tag in `Cargo.toml`; bump it by editing the
-tag. `wscript` tracks `main`, pinned by `Cargo.lock`; bump it deliberately with
-`cargo update -p wscript`. A build needs no sibling checkout.
+tag. `jarrah` tracks `main`, pinned by `Cargo.lock`; bump it deliberately with
+`cargo update -p jarrah`. A build needs no sibling checkout.
 For local development across repositories, put git URL overrides in a
 `[patch]` section of `.cargo/config.toml` and exclude that file locally
 from Git.
