@@ -14,6 +14,7 @@ mod secrets;
 mod testlab;
 mod vocab;
 
+use engine::old_names::OldNames;
 use engine::status::Mode;
 use engine::vars::{Origin, VarStore};
 
@@ -169,7 +170,10 @@ enum Command {
         #[arg(long)]
         pkg_only: bool,
     },
-    /// Emit .wscripti interface files for the host API plus a starter wscript.toml.
+    /// Emit the host API as weave.jrhi, plus a starter jarrah.toml.
+    Jrhi { outdir: Option<PathBuf> },
+    /// The old name of `jrhi`. It does the same.
+    #[command(hide = true)]
     Wscripti { outdir: Option<PathBuf> },
     /// Scaffold a skeleton playbook.
     Init { dir: PathBuf },
@@ -364,21 +368,13 @@ fn main() -> ExitCode {
             addr.as_deref(),
             *pkg_only,
         ),
+        Command::Jrhi { outdir } => cmd_jrhi(outdir.as_deref()),
         Command::Wscripti { outdir } => {
-            let dir = outdir.clone().unwrap_or_else(|| PathBuf::from("."));
-            match scaffold::wscripti(&dir) {
-                Ok(()) => {
-                    println!(
-                        "wrote {} and wscript.toml",
-                        dir.join("weave.wscripti").display()
-                    );
-                    EXIT_OK
-                }
-                Err(d) => {
-                    eprintln!("{}", d.rendered);
-                    EXIT_VALIDATION
-                }
-            }
+            warn(
+                "`config-weave wscripti` is an old name; use `config-weave jrhi`",
+                false,
+            );
+            cmd_jrhi(outdir.as_deref())
         }
         Command::GatherOne {
             playbook_dir,
@@ -402,7 +398,10 @@ fn main() -> ExitCode {
             EXIT_OK
         }
         Command::Init { dir } => match scaffold::init(dir) {
-            Ok(()) => {
+            Ok(old_manifest) => {
+                if let Some(message) = old_manifest {
+                    warn(&message, false);
+                }
                 println!(
                     "scaffolded a playbook in {} — next: edit, then `config-weave validate {}`",
                     dir.display(),
@@ -419,15 +418,46 @@ fn main() -> ExitCode {
     ExitCode::from(code)
 }
 
-/// Load + full validation; returns the playbook only when clean.
-fn load_validated(dir: &std::path::Path) -> Result<model::Playbook, Vec<Diag>> {
-    load_validated_with(dir, |_| Vec::new())
+fn cmd_jrhi(outdir: Option<&std::path::Path>) -> u8 {
+    let dir = outdir.unwrap_or(std::path::Path::new("."));
+    match scaffold::jrhi(dir) {
+        Ok(old_manifest) => {
+            let interface = dir.join(scaffold::INTERFACE);
+            match old_manifest {
+                Some(message) => {
+                    warn(&message, false);
+                    println!("wrote {}", interface.display());
+                }
+                None => println!("wrote {} and jarrah.toml", interface.display()),
+            }
+            EXIT_OK
+        }
+        Err(d) => {
+            eprintln!("{}", d.rendered);
+            EXIT_VALIDATION
+        }
+    }
+}
+
+/// Load + full validation; returns the playbook only when clean. Gives one
+/// warning when scripts have an old file name.
+fn load_validated(
+    dir: &std::path::Path,
+    events_ndjson: bool,
+) -> Result<model::Playbook, Vec<Diag>> {
+    let mut old_names = OldNames::default();
+    let result = load_validated_with(dir, &mut old_names, |_| Vec::new());
+    if let Some(message) = old_names.summary() {
+        warn(&message, events_ndjson);
+    }
+    result
 }
 
 /// [`load_validated`] with a further stage, whose findings are reported
-/// together with the others.
+/// together with the others. The caller warns about `old_names`.
 fn load_validated_with(
     dir: &std::path::Path,
+    old_names: &mut OldNames,
     stage: impl FnOnce(&model::Playbook) -> Vec<Diag>,
 ) -> Result<model::Playbook, Vec<Diag>> {
     let loaded: model::Loaded = model::load(dir);
@@ -435,7 +465,7 @@ fn load_validated_with(
     let Some(pb) = loaded.playbook else {
         return Err(diags);
     };
-    diags.extend(engine::validate(&pb));
+    diags.extend(engine::validate(&pb, old_names));
     diags.extend(stage(&pb));
     if diags.is_empty() { Ok(pb) } else { Err(diags) }
 }
@@ -469,12 +499,17 @@ macro_rules! load_or_exit {
 /// line's overrides count as known names.
 fn validate_all(cli: &Cli, dir: &std::path::Path) -> Result<model::Playbook, Vec<Diag>> {
     let store = override_store(cli)?;
-    load_validated_with(dir, |pb| {
+    let mut old_names = OldNames::default();
+    let result = load_validated_with(dir, &mut old_names, |pb| {
         for message in undeclared_vars(cli, pb) {
             warn(&message, false);
         }
         engine::names::check(pb, &store)
-    })
+    });
+    for message in old_names.warnings() {
+        warn(&message, false);
+    }
+    result
 }
 
 /// One message for each `--var` whose name the playbook does not declare.
@@ -636,7 +671,7 @@ fn cmd_secrets(cli: &Cli, action: &SecretsCommand) -> u8 {
 }
 
 fn cmd_run(cli: &Cli, dir: &std::path::Path, play: &str, mode: Mode, events_ndjson: bool) -> u8 {
-    let pb = load_or_exit!(load_validated(dir));
+    let pb = load_or_exit!(load_validated(dir, events_ndjson));
     let store = load_or_exit!(override_store(cli));
     let store = load_or_exit!(unlock(cli, &pb, store));
     for message in undeclared_vars(cli, &pb) {
@@ -801,7 +836,7 @@ fn cmd_test(
     vm_jobs: Option<usize>,
     events_ndjson: bool,
 ) -> u8 {
-    let pb = std::rc::Rc::new(load_or_exit!(load_validated(dir)));
+    let pb = std::rc::Rc::new(load_or_exit!(load_validated(dir, events_ndjson)));
 
     let (fpkg, ftest) = parse_test_filter(filter);
     let selected = select_matching_tests(&pb, fpkg, ftest);
@@ -969,7 +1004,9 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
         EXIT_OK // protocol succeeded; the JSON carries the outcome
     }
 
-    let pb = match load_validated(dir) {
+    // No warning about old file names: the run on the host gives it.
+    let mut old_names = OldNames::default();
+    let pb = match load_validated_with(dir, &mut old_names, |_| Vec::new()) {
         Ok(pb) => pb,
         Err(diags) => {
             print_diags(&diags);
@@ -1007,7 +1044,7 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
     }
 
     let ctx = hostapi::context();
-    let scripts = match engine::scripts::compile_all(&pb, &ctx) {
+    let scripts = match engine::scripts::compile_all(&pb, &ctx, &mut old_names) {
         Ok(s) => s,
         Err(diags) => {
             print_diags(&diags);
@@ -1131,7 +1168,7 @@ fn cmd_docs(
 ) -> u8 {
     // Docs share the validation pipeline: a playbook that doesn't
     // validate doesn't document (PRD §12).
-    let pb = match load_validated(dir) {
+    let pb = match load_validated(dir, false) {
         Ok(pb) => pb,
         Err(diags) => {
             print_diags(&diags);

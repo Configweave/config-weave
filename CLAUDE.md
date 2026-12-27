@@ -14,7 +14,7 @@ driven by WCL playbooks and wscript check/apply scripts. Read
 v1 complete: all seven PRD milestones (M1–M7) implemented and tested —
 validation pipeline, sequential + parallel execution with concurrency
 classes, full host API (Linux + Windows modules), three output modes with
-NDJSON file logging, and authoring/docs (`wscripti`, `init`, `docs`).
+NDJSON file logging, and authoring/docs (`jrhi`, `init`, `docs`).
 Post-v1: `config-weave test` (the testlab, `src/testlab/`) runs package
 convergence tests in disposable vmlab instances (shelling out to the
 `vmlab` CLI) — a `test` block declares either `image` (an OCI
@@ -80,7 +80,7 @@ the variable scheme, the host API surface, or the test protocol.
 Binary crate per PRD §14: `model/` (WCL loading + schema validation),
 `engine/` (gatherers, DAG scheduler, worker pool, lifecycle), `hostapi/`
 (wscript host modules; Windows impls behind cfg), `comdispatch/` (IDispatch +
-VARIANT marshalling), `docsgen`, `scaffold` (wscripti/init), `vocab/` (the
+VARIANT marshalling), `docsgen`, `scaffold` (jrhi/init), `vocab/` (the
 embedded WCL schema served as system imports).
 
 `wcl_lang`, `jarrah` and `jarrah-std` are **GitHub git dependencies**, not
@@ -100,12 +100,12 @@ and update the relevant reference docs when changing a public interface.
 
 - For a built-in resource, declare it in `src/builtin/package.wcl`, implement
   `check` and `apply` in a script alongside it and add the script to
-  `SCRIPTS` in `src/builtin.rs`. Follow `src/builtin/execute.ws` for the
+  `SCRIPTS` in `src/builtin.rs`. Follow `src/builtin/execute.jrh` for the
   result types. The engine checks convergence again after applying.
 - For a wscript host module, implement `module()` under `src/hostapi/`,
   declare the module in `src/hostapi/mod.rs` and register it in
   `base_context()`. Register the same API on every platform so validation
-  and generated `.wscripti` files agree. Gate platform-specific implementations
+  and generated `.jrhi` files agree. Gate platform-specific implementations
   with `cfg` and return a runtime error on unsupported platforms.
 
 ## Agent skills

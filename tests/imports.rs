@@ -18,8 +18,17 @@ fn run_in(dir: &Path, args: &[&str]) -> (i32, String, String) {
     (
         out.status.code().unwrap_or(-1),
         String::from_utf8_lossy(&out.stdout).into_owned(),
-        String::from_utf8_lossy(&out.stderr).into_owned(),
+        without_old_names(&out.stderr),
     )
+}
+
+/// `stderr` without the warnings about old file names, which name every
+/// script of these fixtures. `tests/old_names.rs` covers them.
+fn without_old_names(stderr: &[u8]) -> String {
+    String::from_utf8_lossy(stderr)
+        .split_inclusive('\n')
+        .filter(|l| !l.contains("[W0003]") && !l.contains("lists the old names"))
+        .collect()
 }
 
 fn write(root: &Path, rel: &str, body: &str) {

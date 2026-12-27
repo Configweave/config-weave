@@ -23,10 +23,10 @@ pub const PACKAGE_PATH: &str = "<weave>/package.wcl";
 /// import gives it. The resolver consults this before the filesystem, so
 /// the shared helper resolves for the built-ins and nowhere else.
 pub const SCRIPTS: &[(&str, &str)] = &[
-    ("command.ws", include_str!("builtin/command.ws")),
-    ("execute.ws", include_str!("builtin/execute.ws")),
-    ("execute_once.ws", include_str!("builtin/execute_once.ws")),
-    ("lib.ws", include_str!("builtin/lib.ws")),
+    ("command.jrh", include_str!("builtin/command.jrh")),
+    ("execute.jrh", include_str!("builtin/execute.jrh")),
+    ("execute_once.jrh", include_str!("builtin/execute_once.jrh")),
+    ("lib.jrh", include_str!("builtin/lib.jrh")),
 ];
 
 /// The embedded source registered under `name`, if there is one.

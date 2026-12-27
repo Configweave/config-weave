@@ -462,7 +462,8 @@ impl<'a> Workdir<'a> {
             argv.extend(["--jobs", j]);
         }
 
-        let out = self.guest.t.exec(&argv)?;
+        let mut out = self.guest.t.exec(&argv)?;
+        out.stderr = crate::engine::old_names::without_summary(&out.stderr);
         let report = serde_json::from_str(out.stdout.trim()).map_err(|_| {
             Diag::bare(format!(
                 "the {label} run produced no parseable report (exit {}): {}",
@@ -1263,6 +1264,31 @@ mod tests {
         broke.queue([failed(2, "syntax error")]);
         let err = wd.verify(script, &facts).err().expect("exit 2 is an error");
         assert!(err.message.contains("syntax error"), "{}", err.message);
+    }
+
+    /// The run on the host warns about old file names. What the machine says
+    /// about them reaches neither the log of the test nor an error.
+    #[test]
+    fn a_run_drops_the_warning_about_old_file_names() {
+        let mut names = crate::engine::old_names::OldNames::default();
+        names.loaded(Path::new("pkgs/core/r.ws"));
+        let stderr = format!("warning: {}\nanother line\n", names.summary().unwrap());
+
+        let fake = FakeGuest::new(GuestOs::Linux);
+        let wd = Guest::new(&fake).test_work("0-core__a").unwrap();
+        fake.queue([
+            ExecOutput {
+                exit_code: 0,
+                stdout: r#"{"playbook":"p","version":"0","play":"test","mode":"apply","exit_code":0,"duration_secs":0.0,"gathered":[],"steps":[]}"#.into(),
+                stderr: stderr.clone(),
+            },
+            failed(2, &stderr),
+        ]);
+        let out = wd.run("apply", Some("test"), None, "apply").unwrap();
+        assert_eq!(out.stderr, "another line\n");
+        let err = wd.run("apply", Some("test"), None, "apply").err().unwrap();
+        assert!(err.message.contains("another line"), "{}", err.message);
+        assert!(!err.message.contains("old name"), "{}", err.message);
     }
 
     #[test]

@@ -11,7 +11,7 @@ package "weave" {
 
   resource "execute" {
     description = "Run a script, guarded by a second script that decides whether it is needed"
-    script = "execute.ws"
+    script = "execute.jrh"
     // Deliberately the loosest class: concurrency can only ever be
     // tightened, so defaulting to `exclusive` here would permanently forbid
     // running two unrelated scripts at once. A step that touches a shared
@@ -59,7 +59,7 @@ package "weave" {
 
   resource "execute_once" {
     description = "Run a script exactly once per host, recording that it ran so it never runs again"
-    script = "execute_once.ws"
+    script = "execute_once.jrh"
     concurrency = "parallel"
 
     param "id" {
@@ -103,7 +103,7 @@ package "weave" {
 
   probe "command" {
     description = "Wait until a shell script exits 0"
-    script = "command.ws"
+    script = "command.jrh"
 
     param "command" {
       description = "Script run on every attempt. Exit status 0 means ready; any other status means not ready yet, except the shell's 126 (not executable) and 127 (command not found), which are probe errors so a typo surfaces instead of waiting out the timeout."

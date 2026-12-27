@@ -673,7 +673,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
             again.diags.iter().map(|d| &d.message).collect::<Vec<_>>()
         );
         let spb = again.playbook.unwrap();
-        let diags = crate::engine::validate(&spb);
+        let diags = crate::engine::validate(&spb, &mut Default::default());
         assert!(
             diags.is_empty(),
             "synthesized playbook must pass engine validation: {:?}",
@@ -813,7 +813,7 @@ fn apply(params: Value) -> ApplyResult {
             "synthesized scenario playbook must validate: {:?}",
             again.diags.iter().map(|d| &d.message).collect::<Vec<_>>()
         );
-        let diags = crate::engine::validate(&again.playbook.unwrap());
+        let diags = crate::engine::validate(&again.playbook.unwrap(), &mut Default::default());
         assert!(
             diags.is_empty(),
             "{:?}",

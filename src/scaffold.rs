@@ -1,34 +1,54 @@
-//! Authoring support (PRD §13): `wscripti` dumps the host API as `.wscripti`
-//! interface files plus a starter `wscript.toml`; `init` scaffolds a working
+//! Authoring support (PRD §13): `jrhi` dumps the host API as a `.jrhi`
+//! interface file plus a starter `jarrah.toml`; `init` scaffolds a working
 //! skeleton playbook so the new-playbook path is init → edit → validate →
 //! check.
 
 use std::path::Path;
 
+use jarrah::core::file_names::{MANIFEST, OLD_MANIFEST};
+
 use crate::diag::Diag;
 
-/// `config-weave wscripti [outdir]`: emit the complete host API interface
+/// The interface file that `jrhi` writes.
+pub const INTERFACE: &str = "weave.jrhi";
+/// Its name before the rename of the language.
+const OLD_INTERFACE: &str = "weave.wscripti";
+
+/// `config-weave jrhi [outdir]`: emit the complete host API interface
 /// (all modules, both platforms, CheckResult/ApplyResult, ComObject,
-/// CmdOutput, …) and a starter wscript.toml referencing it.
-pub fn wscripti(outdir: &Path) -> Result<(), Diag> {
+/// CmdOutput, …) and a starter jarrah.toml referencing it.
+///
+/// A manifest with the old name stays as it is and gets no second one beside
+/// it. The message that comes back then says what to rename.
+pub fn jrhi(outdir: &Path) -> Result<Option<String>, Diag> {
     std::fs::create_dir_all(outdir)
         .map_err(|e| Diag::bare(format!("cannot create {}: {e}", outdir.display())))?;
     let ctx = crate::hostapi::context();
-    let wscripti_path = outdir.join("weave.wscripti");
-    ctx.write_interface(&wscripti_path)
-        .map_err(|e| Diag::bare(format!("cannot write {}: {e}", wscripti_path.display())))?;
+    let interface = outdir.join(INTERFACE);
+    ctx.write_interface(&interface)
+        .map_err(|e| Diag::bare(format!("cannot write {}: {e}", interface.display())))?;
 
     // Don't clobber an existing manifest; authors may have customised it.
-    let toml_path = outdir.join("wscript.toml");
-    if !toml_path.exists() {
-        std::fs::write(&toml_path, "interfaces = [\"weave.wscripti\"]\n")
-            .map_err(|e| Diag::bare(format!("cannot write {}: {e}", toml_path.display())))?;
+    let manifest = outdir.join(MANIFEST);
+    if manifest.exists() {
+        return Ok(None);
     }
-    Ok(())
+    let old = outdir.join(OLD_MANIFEST);
+    if old.exists() {
+        return Ok(Some(format!(
+            "`{}` has an old name and was not changed; rename it to `{MANIFEST}`, write \
+             `{INTERFACE}` for `{OLD_INTERFACE}` in its `interfaces`, and delete `{OLD_INTERFACE}`",
+            old.display()
+        )));
+    }
+    std::fs::write(&manifest, format!("interfaces = [\"{INTERFACE}\"]\n"))
+        .map_err(|e| Diag::bare(format!("cannot write {}: {e}", manifest.display())))?;
+    Ok(None)
 }
 
-/// `config-weave init <dir>`: scaffold a skeleton playbook.
-pub fn init(dir: &Path) -> Result<(), Diag> {
+/// `config-weave init <dir>`: scaffold a skeleton playbook. The message that
+/// can come back is the one of [`jrhi`].
+pub fn init(dir: &Path) -> Result<Option<String>, Diag> {
     if dir.join("playbook.wcl").exists() {
         return Err(Diag::bare(format!(
             "{} already contains a playbook.wcl",
@@ -47,17 +67,16 @@ pub fn init(dir: &Path) -> Result<(), Diag> {
 
     write("playbook.wcl", PLAYBOOK)?;
     write("pkgs/example/package.wcl", PACKAGE)?;
-    write("pkgs/example/resources/file_present.ws", RESOURCE)?;
-    write("pkgs/example/gatherers/os_info.ws", GATHERER)?;
-    write("pkgs/example/tests/greeting_verify.ws", VERIFY)?;
+    write("pkgs/example/resources/file_present.jrh", RESOURCE)?;
+    write("pkgs/example/gatherers/os_info.jrh", GATHERER)?;
+    write("pkgs/example/tests/greeting_verify.jrh", VERIFY)?;
     write("lib/README.md", LIB_README)?;
     write("pkgs/example/lib/README.md", LIB_README)?;
     // `config-weave pkg` clones package repos here.
     write(".gitignore", ".repo-cache/\n")?;
 
     // Authoring support: the LSP and `jarrah check` pick these up.
-    wscripti(dir)?;
-    Ok(())
+    jrhi(dir)
 }
 
 pub(crate) const PLAYBOOK: &str = r#"playbook "My Playbook" {
@@ -149,7 +168,7 @@ pub(crate) const PACKAGE: &str = r#"package "example" {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
     returns "family"  { description = "OS family (linux, windows, macos)" type = "string" }
     returns "name"    { description = "OS name" type = "string" }
     returns "version" { description = "OS version" type = "string" }
@@ -159,7 +178,7 @@ pub(crate) const PACKAGE: &str = r#"package "example" {
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
     concurrency = "parallel"
 
     param "path" {
@@ -197,7 +216,7 @@ pub(crate) const PACKAGE: &str = r#"package "example" {
   test "greeting_converges" {
     description = "file_present creates the greeting file and is idempotent"
     image = "debian:12"
-    verify = "tests/greeting_verify.ws"
+    verify = "tests/greeting_verify.jrh"
 
     step "greet" {
       description = "Create the greeting file"
@@ -287,12 +306,12 @@ fn verify(facts: Value) -> Result[bool, string] {
 }
 "#;
 
-const LIB_README: &str = "Shared wscript helpers live here (`*.ws`). Import one from a resource\n\
+const LIB_README: &str = "Shared Jarrah helpers live here (`*.jrh`). Import one from a resource\n\
 or gatherer script by its file stem:\n\
 \n\
     use helpers\n\
 \n\
 A package's own `lib/` is searched first, then the playbook's, so a\n\
 package can shadow a playbook-wide helper. Path imports work too\n\
-(`use \"./helpers.ws\"`, relative to the importing script). Host API\n\
+(`use \"./helpers.jrh\"`, relative to the importing script). Host API\n\
 modules always win over a file, so `use fs` still means the host `fs`.\n";
