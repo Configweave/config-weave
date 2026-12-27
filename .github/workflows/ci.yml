@@ -12,10 +12,11 @@ name: CI
 # workflow must see every push to main — a release commit that touches
 # nothing buildable (e.g. an empty `chore: release`) still has to run.
 
-# Triggers: pushes to main, release/** and v* tags, plus manual runs. Card
-# branches, next and pull requests start no workflow: card work is validated
-# locally with `just ci::check` (AGENTS.md). A v* tag push runs only the test
-# job: the version, build and release jobs are gated on refs/heads/main.
+# CI runs on pushes to main and release/** branches, on v* tag pushes,
+# and on manual runs. Pull requests and pushes to other branches, including
+# next, do not trigger CI. Run `just ci::check` locally (see AGENTS.md).
+# A v* tag push runs only the test job. The version, build and release
+# jobs require refs/heads/main.
 
 on:
   push:

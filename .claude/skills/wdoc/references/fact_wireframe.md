@@ -13,7 +13,7 @@ diagram {
         value = "Wil Taylor"
       }
       wf_input "Email" {
-        value = "ai@wiltaylor.dev"
+        value = "wil@example.com"
       }
     }
     wf_row {
