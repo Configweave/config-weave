@@ -12,7 +12,10 @@ conventions for resources and host modules.
    from commit subjects since the last tag.
 3. Run the full check on the commit you want reviewed. Open a pull request
    from your branch into `next`.
-4. Merge `next` into `main` only after the GitHub checks pass.
+4. Before merging `next` into `main`, create a `release/**` branch from
+   `next` and push it to GitHub, or run the CI workflow manually on `next`.
+   Pushes to `next` and pull requests do not trigger CI. Wait for the
+   GitHub checks to pass on the commit you plan to merge.
 
 ## Full check
 
