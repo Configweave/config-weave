@@ -38,14 +38,14 @@ fn playbook(root: &Path, body: &str) -> std::path::PathBuf {
 
   resource "run" {
     description = "Runs the body"
-    script = "resources/run.ws"
+    script = "resources/run.jrh"
   }
 }
 "#,
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/run.ws"),
+        pkg.join("resources/run.jrh"),
         format!(
             r#"use fs
 

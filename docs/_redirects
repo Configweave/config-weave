@@ -1,0 +1,13 @@
+# Historical manual URLs, including the extensionless paths served by Pages.
+/manual/guide_wscript_basics.html /manual/guide_jarrah_basics 301
+/manual/guide_wscript_basics /manual/guide_jarrah_basics 301
+/manual/guide_wscript_data.html /manual/guide_jarrah_data 301
+/manual/guide_wscript_data /manual/guide_jarrah_data 301
+/manual/guide_wscript_flow.html /manual/guide_jarrah_flow 301
+/manual/guide_wscript_flow /manual/guide_jarrah_flow 301
+/manual/ref_wscript_methods.html /manual/ref_jarrah_methods 301
+/manual/ref_wscript_methods /manual/ref_jarrah_methods 301
+/manual/ref_wscript_prelude.html /manual/ref_jarrah_prelude 301
+/manual/ref_wscript_prelude /manual/ref_jarrah_prelude 301
+/manual/cmd_wscripti.html /manual/cmd_jrhi 301
+/manual/cmd_wscripti /manual/cmd_jrhi 301

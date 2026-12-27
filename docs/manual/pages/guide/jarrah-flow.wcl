@@ -1,9 +1,9 @@
 // Part II — The guide. Declared mode: explanation.
-page guide_wscript_flow {
+page guide_jarrah_flow {
   sites = [:manual]
-  title = "wscript: containers, loops, traits and faults"
+  title = "Jarrah: containers, loops, traits and faults"
 
-  chapter_header "wscript: containers, loops, traits and faults" {
+  chapter_header "Jarrah: containers, loops, traits and faults" {
     kicker       = "The guide · explanation"
     reading_time = "7 min read"
     updated      = "2026-09-02"
@@ -11,7 +11,7 @@ page guide_wscript_flow {
   }
 
   p <<'PROSE'
-This chapter covers the built-in containers `List[T]` and `Map[K, V]`, the loop forms, traits and operator overloading, the derives, and the two things every script author needs to know about the runtime: memory is reference counted, and a fault ends the step. The earlier chapters cover [values, types and functions](guide_wscript_basics) and [structs, enums and matching](guide_wscript_data).
+This chapter covers the built-in containers `List[T]` and `Map[K, V]`, the loop forms, traits and operator overloading, the derives, and the two things every script author needs to know about the runtime: memory is reference counted, and a fault ends the step. The earlier chapters cover [values, types and functions](guide_jarrah_basics) and [structs, enums and matching](guide_jarrah_data).
 PROSE
 
   h2 "Lists"
@@ -32,7 +32,7 @@ SRC
   }
 
   p <<'PROSE'
-`sort`, `min`, `max` and `contains` need an element type that supports the comparison: primitives, containers of them, or a struct with the relevant impl. `join` needs `List[string]`. `sum` needs numeric elements. The full method list, with signatures, is in [built-in methods](ref_wscript_methods).
+`sort`, `min`, `max` and `contains` need an element type that supports the comparison: primitives, containers of them, or a struct with the relevant impl. `join` needs `List[string]`. `sum` needs numeric elements. The full method list, with signatures, is in [built-in methods](ref_jarrah_methods).
 PROSE
 
   h2 "Maps"
@@ -90,7 +90,7 @@ PROSE
   h2 "Traits"
 
   p <<'PROSE'
-A trait is an interface with Rust syntax and Go-style satisfaction. Dispatch is static when the concrete type is known. A `dyn Trait` parameter or element selects dynamic dispatch through a vtable, and a concrete type coerces to `dyn Trait` implicitly at such a typed boundary. There are no default method bodies and no trait inheritance.
+A trait is an interface with Rust syntax and Go-style satisfaction. Dispatch is static when the concrete type is known. A `dyn Trait` parameter or element selects dynamic dispatch through a vtable, and a concrete type coerces to `dyn Trait` implicitly at such a typed boundary. Defining the same method twice in a trait implementation gives error `E0205`. There are no default method bodies and no trait inheritance.
 PROSE
 
   code rust {
@@ -145,7 +145,7 @@ SRC
   }
 
   p <<'PROSE'
-There are no bitwise operators. Write the arithmetic out. wscript's `units` declaration gives an `int` or `float` a family of named units, such as `500ms` or `4MiB`, stored in a base unit and checked so that two families cannot be added. A unit value is its backing number at runtime, so it reaches a host function, a `List` or a `Value` as a plain number.
+There are no bitwise operators. Write the arithmetic out. Jarrah's `units` declaration gives an `int` or `float` a family of named units, such as `500ms` or `4MiB`, stored in a base unit and checked so that two families cannot be added. A unit value is its backing number at runtime, so it reaches a host function, a `List` or a `Value` as a plain number.
 PROSE
 
   h2 "Memory"

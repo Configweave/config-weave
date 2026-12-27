@@ -77,7 +77,7 @@ package "net" {
 
   probe "http_ok" {
     description = "Ready once a URL answers with a 2xx status"
-    script = "probes/http_ok.ws"
+    script = "probes/http_ok.jrh"
 
     param "url" {
       description = "URL to request"
@@ -101,7 +101,7 @@ PROSE
   p "The script exports one function, `ready`."
 
   code rust {
-    filename = "pkgs/net/probes/http_ok.ws"
+    filename = "pkgs/net/probes/http_ok.jrh"
     source = <<'SRC'
 use value
 use http

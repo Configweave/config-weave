@@ -22,8 +22,8 @@
 // ── Styling ──────────────────────────────────────────────────────────
 // One structured rule per selector; declaration bodies stay CSS text.
 // (Ported from the previous single stylesheet heredoc.)
-base ".ws-banner .callout" { sites = [:config_weave]  css = "display: flex; align-items: center; justify-content: center; gap: 0.75rem; max-width: 70rem; margin: 0 auto; padding: 0.45rem 1rem; border: 0; border-radius: 0; background: none; font-size: 0.85rem;" }
-base ".ws-banner .callout-title, .ws-banner .callout-body p" { sites = [:config_weave]  css = "margin: 0;" }
+base "[class~='ws-banner'] .callout" { sites = [:config_weave]  css = "display: flex; align-items: center; justify-content: center; gap: 0.75rem; max-width: 70rem; margin: 0 auto; padding: 0.45rem 1rem; border: 0; border-radius: 0; background: none; font-size: 0.85rem;" }
+base "[class~='ws-banner'] .callout-title, [class~='ws-banner'] .callout-body p" { sites = [:config_weave]  css = "margin: 0;" }
 base ".lp-hero" { sites = [:config_weave]  css = "position: relative; text-align: center; padding: 4.5rem 0 3rem;" }
 base ".lp-hero > :not(.lp-hero-bg)" { sites = [:config_weave]  css = "position: relative;" }
 base ".lp-hero-bg" { sites = [:config_weave]  css = "position: absolute; inset: 0; pointer-events: none; opacity: 0.55; background-image: linear-gradient(var(--wdoc-border, rgba(127,127,127,0.25)) 1px, transparent 1px), linear-gradient(90deg, var(--wdoc-border, rgba(127,127,127,0.25)) 1px, transparent 1px); background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 0%, transparent 72%); mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 0%, transparent 72%);" }
@@ -80,7 +80,7 @@ base ".lp-step-title" { sites = [:config_weave]  css = "margin: 0 0 0.5rem; font
 base ".lp-cmd" { sites = [:config_weave]  css = "margin: 0; padding: 0.65rem 0.9rem; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.25)); border-radius: 6px; background: var(--wdoc-bg-inset, rgba(127,127,127,0.06)); font-size: 0.85rem; overflow-x: auto; white-space: nowrap;" }
 base ".lp-cmd::before" { sites = [:config_weave]  css = "content: '$ '; color: var(--wdoc-fg-subtle, inherit); font-family: var(--wdoc-font-mono, ui-monospace, monospace);" }
 base ".lp-cmd code" { sites = [:config_weave]  css = "background: none; border: 0; padding: 0;" }
-base "footer.ws-footer" { sites = [:config_weave]  css = "opacity: 1; text-align: left; padding: 0;" }
+base "footer[class~='ws-footer']" { sites = [:config_weave]  css = "opacity: 1; text-align: left; padding: 0;" }
 base ".lp-footgrid" { sites = [:config_weave]  css = "max-width: 70rem; margin: 0 auto; padding: 2.75rem clamp(1rem, 5vw, 3rem); display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 2rem;" }
 base ".lp-footbrand p" { sites = [:config_weave]  css = "margin: 0 0 0.75rem;" }
 base ".lp-footlogo" { sites = [:config_weave]  css = "display: flex; align-items: center; gap: 0.6rem; font-family: var(--wdoc-font-mono, ui-monospace, monospace); font-weight: 600; color: var(--wdoc-heading, inherit);" }

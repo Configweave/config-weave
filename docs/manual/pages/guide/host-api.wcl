@@ -11,7 +11,7 @@ page guide_host_api {
   }
 
   p <<'PROSE'
-The host API is the set of wscript modules config-weave registers for every script it runs: resources, gatherers, verify scripts and scenario drivers. A script reaches the host through these modules and nothing else. This chapter explains what is registered, why the surface is the same on every platform, how scripts import shared helpers, and how to get your editor to type-check against the exact surface. Each module has its own reference chapter.
+The host API is the set of Jarrah modules config-weave registers for every script it runs: resources, gatherers, verify scripts and scenario drivers. A script reaches the host through these modules and nothing else. This chapter explains what is registered, why the surface is the same on every platform, how scripts import shared helpers, and how to get your editor to type-check against the exact surface. Each module has its own reference chapter.
 PROSE
 
   h2 "One surface on every platform"
@@ -43,7 +43,7 @@ PROSE
     li "[data](ref_mod_data) parses and writes INI."
     li "[template](ref_mod_template) renders a Tera template against a map of variables, with autoescape off because the output is config files, not HTML."
     li "[time](ref_mod_time) reads the clock and formats timestamps."
-    li "[json](ref_mod_json), [toml](ref_mod_toml) and [xml](ref_mod_xml) parse and emit those formats. They are wscript-std modules registered as they are."
+    li "[json](ref_mod_json), [toml](ref_mod_toml) and [xml](ref_mod_xml) parse and emit those formats. They are jarrah-std modules registered as they are."
     li "[regex](ref_mod_regex) matches patterns. Every function takes `(pattern, text)` in that order; swapping them compiles and then silently never matches. An invalid pattern is a fault, not an `Err`, and surfaces as the step's Error status."
   }
 
@@ -72,10 +72,10 @@ Common code lives in a `lib/` directory, either a package's own `pkgs/<pkg>/lib/
 PROSE
 
   code rust {
-    filename = "resources/example.ws"
+    filename = "resources/example.jrh"
     source = <<'SRC'
-use helpers            // pkgs/<pkg>/lib/helpers.ws, then <playbook>/lib/helpers.ws
-use "./shared.ws"      // relative to the importing script
+use helpers            // pkgs/<pkg>/lib/helpers.jrh, then <playbook>/lib/helpers.jrh
+use "./shared.jrh"      // relative to the importing script
 SRC
   }
 
@@ -83,34 +83,31 @@ SRC
 
   list {
     style = :numbered
-    li "A registered host module. `use fs` always means the host API, even when a `lib/fs.ws` exists."
-    li "The importing script's own directory, as `<dir>/name.ws`."
+    li "A registered host module. `use fs` always means the host API, even when a `lib/fs.jrh` exists."
+    li "The importing script's own directory, as `<dir>/name.jrh`."
     li "The declaring package's `lib/`. A package can shadow a playbook-wide helper."
     li "The playbook's `lib/`, shared across every package."
   }
 
   p <<'PROSE'
-Helper files are ordinary `.ws` scripts and may import each other. The whole import graph compiles into one unit, and only the entry file exports functions. A resource with helpers therefore satisfies the `check` and `apply` contract exactly as a single-file one does, and a helper cannot accidentally supply `check`. The bare form resolves `helpers.ws`; a path import carries its own extension, so write `use "./shared.ws"` in full.
+Helper files are ordinary `.jrh` scripts and may import each other. The whole import graph compiles into one unit, and only the entry file exports functions. A resource with helpers therefore satisfies the `check` and `apply` contract exactly as a single-file one does, and a helper cannot accidentally supply `check`. The bare form resolves `helpers.jrh`; a path import carries its own extension, so write `use "./shared.jrh"` in full.
 PROSE
 
   p <<'PROSE'
-`config-weave validate` compiles every `lib/*.ws`, imported or not. A broken helper fails validation on its own, and an error inside a helper is reported against that helper's file and line, not against the script that imported it.
+`config-weave validate` compiles every `lib/*.jrh`, imported or not. A broken helper fails validation on its own, and an error inside a helper is reported against that helper's file and line, not against the script that imported it.
 PROSE
 
   h2 "Editor support"
 
   p <<'PROSE'
-`config-weave wscripti [outdir]` emits `weave.wscripti`, the full host interface, plus a starter `wscript.toml`. The interface file is generated from the same Rust modules the binary registers, so it is the authoritative description of the host surface. With both files next to your scripts, `wscript check` and the wscript language server type-check against the exact config-weave surface instead of wscript's own standard library. A misuse of the host API becomes an error in the editor, and the same error is caught by `config-weave validate`. See [config-weave wscripti](cmd_wscripti).
+`config-weave jrhi [outdir]` emits `weave.jrhi`, the full host interface, plus a starter `jarrah.toml`. The interface file is generated from the same Rust modules the binary registers, so it is the authoritative description of the host surface. With both files next to your scripts, `jarrah check` and the Jarrah language server type-check against the exact config-weave surface instead of Jarrah's own standard library. A misuse of the host API becomes an error in the editor, and the same error is caught by `config-weave validate`. See [config-weave jrhi](cmd_jrhi).
 PROSE
 
-  callout "The interface names keep their upstream spelling" {
-    kind = :info
-    body = "Scripts use the `.ws` extension, but the two interface files are named `weave.wscripti` and `wscript.toml`, matching the wscript command-line tools that read them."
-  }
+  p "For an older package, follow the [Jarrah migration guide](guide_moving_to_jarrah) to update scripts and editor files."
 
   h2 "Where to go next"
 
   p <<'PROSE'
-The language itself is covered in [wscript: values, types and functions](guide_wscript_basics). The dynamic `Value` type every entry point receives is in [The Value type](ref_value), and the functions a script cannot use are listed in [What scripts cannot use](apx_not_registered).
+The language itself is covered in [Jarrah: values, types and functions](guide_jarrah_basics). The dynamic `Value` type every entry point receives is in [The Value type](ref_value), and the functions a script cannot use are listed in [What scripts cannot use](apx_not_registered).
 PROSE
 }

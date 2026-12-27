@@ -43,8 +43,9 @@ developing.
 | `just ci::fmt-check` | Rust formatting |
 | `just ci::test` | Host-independent tests for the CLI and the separate `weave-docjson` crate |
 
-The vmlab suites run separately. See the [justfile](justfile) for their
-requirements, including cross, KVM for VMs and any required templates.
+The vmlab suites run separately. Every `config-weave test` run needs vmlab
+and KVM. Image tests boot an OCI image in a micro-VM. See the
+[justfile](justfile) for cross and template requirements.
 
 ## Releases
 

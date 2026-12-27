@@ -295,7 +295,7 @@ PROSE
     source = <<'SRC'
 probe "marker" {
   description = "Ready once the marker file exists"
-  script = "probes/marker.ws"
+  script = "probes/marker.jrh"
   param "path" {
     description = "File to look for"
     type = "string"
@@ -314,7 +314,7 @@ PROSE
       | "Field" | "Type" | "Required" | "Meaning" |
       | "label" | "string" | "yes" | "The probe name, the value of a step's `wait_for`." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
-      | "`script`" | "string" | "yes" | "Path of the wscript file, relative to the playbook directory." |
+      | "`script`" | "string" | "yes" | "Path of the Jarrah file, relative to the playbook directory." |
       | "`param`" | "block, repeatable" | "no" | "Declared parameters, with the fields of [param in package.wcl](ref_package)." |
   }
 

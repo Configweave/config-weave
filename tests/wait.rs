@@ -48,7 +48,7 @@ fn write_net_package(root: &Path) {
 
   probe "file_exists" {
     description = "Ready once a file exists"
-    script = "probes/file_exists.ws"
+    script = "probes/file_exists.jrh"
     param "path" {
       description = "File to look for"
       type = "string"
@@ -58,20 +58,20 @@ fn write_net_package(root: &Path) {
 
   resource "noop" {
     description = "Does nothing"
-    script = "probes/noop.ws"
+    script = "probes/noop.jrh"
   }
 }
 "#,
     )
     .unwrap();
     std::fs::write(
-        dir.join("probes/file_exists.ws"),
+        dir.join("probes/file_exists.jrh"),
         "use value\nuse fs\n\nfn ready(params: Value) -> bool {\n    \
          fs::exists(params.get(\"path\").unwrap().as_string().unwrap())\n}\n",
     )
     .unwrap();
     std::fs::write(
-        dir.join("probes/noop.ws"),
+        dir.join("probes/noop.jrh"),
         "use value\n\nfn check(params: Value) -> CheckResult { CheckResult::AlreadyConfigured }\n\
          fn apply(params: Value) -> ApplyResult { ApplyResult::Success }\n",
     )
@@ -150,7 +150,7 @@ fn a_timeout_fails_the_step_with_the_last_probe_error() {
     let root = d.path();
     std::fs::create_dir_all(root.join("probes")).unwrap();
     std::fs::write(
-        root.join("probes/refused.ws"),
+        root.join("probes/refused.jrh"),
         "use value\n\nfn ready(params: Value) -> Result[bool, string] {\n    \
          Err(\"connection refused\")\n}\n",
     )
@@ -159,7 +159,7 @@ fn a_timeout_fails_the_step_with_the_last_probe_error() {
         root,
         r#"  probe "refused" {
     description = "Always fails"
-    script = "probes/refused.ws"
+    script = "probes/refused.jrh"
   }
   play "p" {
     description = "never ready"
@@ -587,7 +587,7 @@ fn validation_checks_the_probe_contract_and_namespace() {
     // A probe whose script exports the wrong entry point, and a name taken
     // by both a probe and a resource.
     std::fs::write(
-        root.join("pkgs/net/probes/file_exists.ws"),
+        root.join("pkgs/net/probes/file_exists.jrh"),
         "use value\n\nfn check(params: Value) -> bool { true }\n",
     )
     .unwrap();
@@ -597,7 +597,7 @@ fn validation_checks_the_probe_contract_and_namespace() {
         &pkg,
         src.replace(
             "  resource \"noop\" {",
-            "  probe \"noop\" {\n    description = \"clash\"\n    script = \"probes/noop.ws\"\n  }\n\n  resource \"noop\" {",
+            "  probe \"noop\" {\n    description = \"clash\"\n    script = \"probes/noop.jrh\"\n  }\n\n  resource \"noop\" {",
         ),
     )
     .unwrap();

@@ -1080,21 +1080,22 @@ mod tests {
         let linux = FakeGuest::new(GuestOs::Linux);
         let wd = Guest::new(&linux).test_work("0-core__t").unwrap();
         assert_eq!(
-            wd.staged_script(Path::new("/host/playbook/pkgs/core/tests/verify.ws"))
+            wd.staged_script(Path::new("/host/playbook/pkgs/core/tests/verify.jrh"))
                 .unwrap(),
-            "/weave/t/0-core__t/playbook/pkgs/core/tests/verify.ws"
+            "/weave/t/0-core__t/playbook/pkgs/core/tests/verify.jrh"
         );
 
         let windows = FakeGuest::new(GuestOs::Windows);
         let wwd = Guest::new(&windows).test_work("0-core__t").unwrap();
         assert_eq!(
-            wwd.staged_script(Path::new("/host/playbook/pkgs/core/tests/verify.ws"))
+            wwd.staged_script(Path::new("/host/playbook/pkgs/core/tests/verify.jrh"))
                 .unwrap(),
-            "C:/weave/t/0-core__t/playbook/pkgs/core/tests/verify.ws"
+            "C:/weave/t/0-core__t/playbook/pkgs/core/tests/verify.jrh"
         );
 
         assert!(
-            wd.staged_script(Path::new("/elsewhere/verify.ws")).is_err(),
+            wd.staged_script(Path::new("/elsewhere/verify.jrh"))
+                .is_err(),
             "a script outside pkgs/ has no staged location"
         );
     }
@@ -1234,7 +1235,7 @@ mod tests {
 
     #[test]
     fn verify_triages_on_the_exit_code() {
-        let script = Path::new("/host/playbook/pkgs/core/tests/verify.ws");
+        let script = Path::new("/host/playbook/pkgs/core/tests/verify.jrh");
         let facts = serde_json::Map::new();
 
         let pass = FakeGuest::new(GuestOs::Linux);
@@ -1298,7 +1299,7 @@ mod tests {
         fake.queue([exited(0)]);
         let mut facts = serde_json::Map::new();
         facts.insert("os".into(), serde_json::json!({ "id": "debian" }));
-        wd.verify(Path::new("/host/pkgs/core/v.ws"), &facts)
+        wd.verify(Path::new("/host/pkgs/core/v.jrh"), &facts)
             .unwrap();
 
         // The facts file is copied in under this workdir...
@@ -1312,7 +1313,7 @@ mod tests {
             vec![
                 "/weave/config-weave",
                 "__verify",
-                "/weave/t/0-core__a/playbook/pkgs/core/v.ws",
+                "/weave/t/0-core__a/playbook/pkgs/core/v.jrh",
                 "--facts",
                 "/weave/t/0-core__a/facts.json",
             ]

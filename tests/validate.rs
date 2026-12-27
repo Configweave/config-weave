@@ -57,7 +57,7 @@ fn list_shows_plays() {
 fn script_typo_fails_validation() {
     let dir = tempfile::tempdir().unwrap();
     copy_sample(dir.path());
-    let script = dir.path().join("pkgs/core/resources/file_present.ws");
+    let script = dir.path().join("pkgs/core/resources/file_present.jrh");
     let src = std::fs::read_to_string(&script).unwrap();
     std::fs::write(&script, src.replace("log::info", "log::inof")).unwrap();
 
@@ -70,7 +70,7 @@ fn script_typo_fails_validation() {
 fn bad_entrypoint_signature_fails_validation() {
     let dir = tempfile::tempdir().unwrap();
     copy_sample(dir.path());
-    let script = dir.path().join("pkgs/core/resources/file_present.ws");
+    let script = dir.path().join("pkgs/core/resources/file_present.jrh");
     let src = std::fs::read_to_string(&script).unwrap();
     // Rename check so the contract is unsatisfied.
     std::fs::write(&script, src.replace("fn check(", "fn checkk(")).unwrap();
@@ -422,7 +422,7 @@ fn sample_with_returns(returns_body: &str, expect: &str) -> tempfile::TempDir {
 
     let pkg = dir.path().join("pkgs/core/package.wcl");
     let src = std::fs::read_to_string(&pkg).unwrap();
-    let anchor = "    script = \"gatherers/os_info.ws\"\n";
+    let anchor = "    script = \"gatherers/os_info.jrh\"\n";
     assert!(src.contains(anchor), "sample package.wcl drifted");
     let src = src.replace(anchor, &format!("{anchor}{returns_body}"));
 
@@ -699,7 +699,7 @@ fn a_lib_file_named_after_a_host_module_fails_validation() {
     copy_sample(dir.path());
     let lib = dir.path().join("pkgs/core/lib");
     std::fs::create_dir_all(&lib).unwrap();
-    std::fs::write(lib.join("acl.ws"), "fn helper() -> int { 1 }\n").unwrap();
+    std::fs::write(lib.join("acl.jrh"), "fn helper() -> int { 1 }\n").unwrap();
     let (code, _, stderr) = run(&["validate", dir.path().to_str().unwrap()]);
     assert_eq!(code, 2, "stderr: {stderr}");
     assert!(

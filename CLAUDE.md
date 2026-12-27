@@ -6,7 +6,7 @@ validation and releases.
 ## Project purpose
 
 **config-weave** is a single-binary Rust configuration management tool
-driven by WCL playbooks and wscript check/apply scripts. Read
+driven by WCL playbooks and Jarrah check/apply scripts. Read
 [the PRD](docs/PRD.md) first for design and scope.
 
 ## Status
@@ -17,8 +17,8 @@ classes, full host API (Linux + Windows modules), three output modes with
 NDJSON file logging, and authoring/docs (`jrhi`, `init`, `docs`).
 Post-v1: `config-weave test` (the testlab, `src/testlab/`) runs package
 convergence tests in disposable vmlab instances (shelling out to the
-`vmlab` CLI) — a `test` block declares either `image` (an OCI
-ref, run as a vmlab container: linux, seconds) or `template` (a vmlab
+`vmlab` CLI) — a `test` block declares either `image` (an OCI image
+booted in a Linux micro-VM) or `template` (a vmlab
 template ref, run as a full VM: linux or windows, real init, reboots).
 vmlab is the only backend; the docker/podman one was removed 2026-07-26.
 Plus a three-run idempotence protocol, `just test-lab` for the
@@ -71,7 +71,7 @@ their source commit; add/remove/update/search plus `pkg repo
 add/remove/list` shell out to the `git` binary (private repos work via
 ambient credentials), caching shallow clones in `.repo-cache/`.
 `docs/notes.md` records how the PRD's illustrative
-sketches were bound to the real WCL and wscript APIs, plus the testlab's
+sketches were bound to the real WCL and Jarrah APIs, plus the testlab's
 bindings — read it before changing the vocabulary,
 the variable scheme, the host API surface, or the test protocol.
 
@@ -79,7 +79,7 @@ the variable scheme, the host API surface, or the test protocol.
 
 Binary crate per PRD §14: `model/` (WCL loading + schema validation),
 `engine/` (gatherers, DAG scheduler, worker pool, lifecycle), `hostapi/`
-(wscript host modules; Windows impls behind cfg), `comdispatch/` (IDispatch +
+(Jarrah host modules; Windows impls behind cfg), `comdispatch/` (IDispatch +
 VARIANT marshalling), `docsgen`, `scaffold` (jrhi/init), `vocab/` (the
 embedded WCL schema served as system imports).
 
@@ -102,7 +102,7 @@ and update the relevant reference docs when changing a public interface.
   `check` and `apply` in a script alongside it and add the script to
   `SCRIPTS` in `src/builtin.rs`. Follow `src/builtin/execute.jrh` for the
   result types. The engine checks convergence again after applying.
-- For a wscript host module, implement `module()` under `src/hostapi/`,
+- For a Jarrah host module, implement `module()` under `src/hostapi/`,
   declare the module in `src/hostapi/mod.rs` and register it in
   `base_context()`. Register the same API on every platform so validation
   and generated `.jrhi` files agree. Gate platform-specific implementations

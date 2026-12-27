@@ -12,7 +12,7 @@ page ref_mod_time {
 
   p <<'PROSE'
 `use time` reads the wall clock and the monotonic clock, sleeps, and formats
-timestamps. config-weave registers it from wscript-std. No function in this
+timestamps. config-weave registers it from jarrah-std. No function in this
 module fails. Its common use is a resource that converges on an age rather
 than on a state, such as a package cache refreshed within the last N
 minutes: compare the `modified` field of `fs::metadata` against now.

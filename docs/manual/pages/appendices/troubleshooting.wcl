@@ -15,11 +15,11 @@ page apx_troubleshooting {
   h2 "validate reports a script compile error"
 
   p <<'PROSE'
-**Symptom.** `config-weave validate`, `check`, `apply` or `test` stops with a diagnostic that points into a `.ws` file: an unknown module, an unknown function, a type mismatch, or an import that cannot be resolved.
+**Symptom.** `config-weave validate`, `check`, `apply` or `test` stops with a diagnostic that points into a `.jrh` file: an unknown module, an unknown function, a type mismatch, or an import that cannot be resolved.
 
-**Cause.** Stage five of validation compiles every resource, gatherer, verify and scenario script, plus every helper under `lib/`, against the full host API before any step runs. The host API is a closed list. A `use` of a module config-weave does not register, or a call to a function a module does not have, is a compile error, not a runtime one. An import is resolved as a registered host module first, then as a `.ws` file in the importing file's directory, the package's `lib/`, and the playbook's `lib/`. The diagnostic is rendered against the file that owns the error, so an error in a helper points at the helper.
+**Cause.** Stage five of validation compiles every resource, gatherer, verify and scenario script, plus every helper under `lib/`, against the full host API before any step runs. The host API is a closed list. A `use` of a module config-weave does not register, or a call to a function a module does not have, is a compile error, not a runtime one. An import is resolved as a registered host module first, then as a `.jrh` file in the importing file's directory, the package's `lib/`, and the playbook's `lib/`. The diagnostic is rendered against the file that owns the error, so an error in a helper points at the helper.
 
-**Fix.** Check the module and function names against the reference chapters, starting from [The host API](guide_host_api). Run `config-weave wscripti` to emit the interface file and point your editor's wscript checker at it, so the same errors show up while you type. For an unresolved import, confirm the file has the `.ws` extension and sits in one of the searched directories.
+**Fix.** Check the module and function names against the reference chapters, starting from [The host API](guide_host_api). Run `config-weave jrhi` to emit the interface file and point your editor's Jarrah checker at it, so the same errors show up while you type. For an unresolved import, confirm the file has the `.jrh` extension and sits in one of the searched directories.
 PROSE
 
   h2 "validate reports that a script does not satisfy a contract"
@@ -95,11 +95,11 @@ PROSE
   h2 "a step reports error with a stack trace"
 
   p <<'PROSE'
-**Symptom.** A step reports *error* and the message carries a wscript stack trace: an index out of bounds, a division by zero, `unwrap()` on `None`, or an invalid regular expression.
+**Symptom.** A step reports *error* and the message carries a Jarrah stack trace: an index out of bounds, a division by zero, `unwrap()` on `None`, or an invalid regular expression.
 
-**Cause.** These are VM faults. wscript delivers them to the host as trappable errors with a stack trace, and config-weave maps a fault in `check` or `apply` to the step's *error* status. An invalid pattern passed to any `regex` function is a fault, not an `Err`, so it cannot be caught with `?`.
+**Cause.** These are VM faults. Jarrah delivers them to the host as trappable errors with a stack trace, and config-weave maps a fault in `check` or `apply` to the step's *error* status. An invalid pattern passed to any `regex` function is a fault, not an `Err`, so it cannot be caught with `?`.
 
-**Fix.** Where failure is expected, use the methods that return an `Option` or `Result` instead of the faulting ones: `xs.get(i)` rather than `xs[i]`, `m.get(k)` rather than `m[k]`, and a `match` rather than `unwrap()`. Build regular expressions from literals you have tested. See [wscript: containers, loops, traits and faults](guide_wscript_flow).
+**Fix.** Where failure is expected, use the methods that return an `Option` or `Result` instead of the faulting ones: `xs.get(i)` rather than `xs[i]`, `m.get(k)` rather than `m[k]`, and a `match` rather than `unwrap()`. Build regular expressions from literals you have tested. See [Jarrah: containers, loops, traits and faults](guide_jarrah_flow).
 PROSE
 
   h2 "a script leaks memory across a long apply"
@@ -107,7 +107,7 @@ PROSE
   p <<'PROSE'
 **Symptom.** A script that builds a large linked structure grows without bound.
 
-**Cause.** wscript memory is pure reference counting with no cycle collector. Two values that reference each other are never freed.
+**Cause.** Jarrah memory is pure reference counting with no cycle collector. Two values that reference each other are never freed.
 
 **Fix.** Break the cycle with `weak(x)` on one side and `w.upgrade()`, which returns an `Option`, where the reference is read.
 PROSE

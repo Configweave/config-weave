@@ -13,7 +13,7 @@ test "file_present_converges" {
   memory = "512MiB"
   group = "files"
   setup = "mkdir -p /var/tmp/weave"
-  verify = "tests/file_present_verify.ws"
+  verify = "tests/file_present_verify.jrh"
 
   step "create" {
     description = "Create a marker file"
@@ -238,7 +238,7 @@ This is the whole surface.
 scenario "ad_matrix" {
   description = "Forest, additional DC and a member join over real reboots"
   lab    = "tests/ad-lab"          // a directory holding a vmlab.wcl
-  script = "tests/ad_matrix.ws"
+  script = "tests/ad_matrix.jrh"
 }
 ```
 

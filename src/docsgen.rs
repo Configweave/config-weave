@@ -1064,7 +1064,7 @@ mod tests {
 
   probe "http_ok" {
     description = "Ready once a URL answers 2xx"
-    script = "probes/http_ok.ws"
+    script = "probes/http_ok.jrh"
     param "url" {
       description = "URL to request"
       type = "string"
@@ -1076,9 +1076,9 @@ mod tests {
         )
         .unwrap();
         let ready = "use value\n\nfn ready(params: Value) -> bool {\n    true\n}\n";
-        std::fs::write(pkg_dir.join("probes/http_ok.ws"), ready).unwrap();
+        std::fs::write(pkg_dir.join("probes/http_ok.jrh"), ready).unwrap();
         std::fs::create_dir_all(dir.path().join("probes")).unwrap();
-        std::fs::write(dir.path().join("probes/flag.ws"), ready).unwrap();
+        std::fs::write(dir.path().join("probes/flag.jrh"), ready).unwrap();
         std::fs::write(
             dir.path().join("playbook.wcl"),
             r#"playbook "Waits" {
@@ -1087,7 +1087,7 @@ mod tests {
 
   probe "flag" {
     description = "Ready once the flag is set"
-    script = "probes/flag.ws"
+    script = "probes/flag.jrh"
   }
 
   play "up" {

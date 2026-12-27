@@ -12,7 +12,7 @@ page ref_mod_fs {
 
   p <<'PROSE'
 `use fs` gives a script file input and output. It replaces the standalone
-`fs` module of wscript-std, which config-weave does not register. Every
+`fs` module of jarrah-std, which config-weave does not register. Every
 function that can fail returns `Result[…, string]`, where the error string
 names the path and the operating system error. The predicates `exists`,
 `lexists`, `is_file` and `is_dir` return a plain `bool`. Path strings are passed through

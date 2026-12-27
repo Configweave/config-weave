@@ -37,7 +37,9 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Build docs site
-        run: wcl wdoc build docs/main.wcl --out docs/_site
+        run: |
+          wcl wdoc build docs/main.wcl --out docs/_site
+          cp docs/_redirects docs/_site/_redirects
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4

@@ -27,7 +27,7 @@ Commands:
   validate  Full validation pipeline, no execution
   test      Run package convergence tests in disposable instances
   docs      Generate wdoc documentation (default outdir: <dir>/docs/)
-  wscripti  Emit .wscripti interface files for the host API plus a starter wscript.toml
+  jrhi  Emit .jrhi interface files for the host API plus a starter jarrah.toml
   init      Scaffold a skeleton playbook
   pkg       Manage packages installed from git package repositories
   secrets   Encrypt, decrypt or re-key the secret("…") values in playbook.wcl and the files it imports

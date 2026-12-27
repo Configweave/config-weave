@@ -46,8 +46,8 @@ PROSE
 
   list {
     li "**WCL** encodes playbooks and packages: plays, steps, variables, conditions, gatherer invocations and the resource and gatherer declarations. WCL never executes against the system."
-    li "**wscript** implements resources and gatherers. A wscript script is the code that inspects and mutates the machine, through a host API that config-weave registers for it."
-    li "**The Rust engine** mediates. It evaluates WCL to plain data, marshals that data into wscript values, runs the scripts, and routes their results back into the report."
+    li "**[Jarrah](https://github.com/Configweave/jarrah)** implements resources and gatherers. A Jarrah script is the code that inspects and mutates the machine, through a host API that config-weave registers for it."
+    li "**The Rust engine** mediates. It evaluates WCL to plain data, marshals that data into Jarrah values, runs the scripts, and routes their results back into the report."
   }
 
   p <<'PROSE'
@@ -84,7 +84,7 @@ PROSE
 
   p <<'PROSE'
 **The guide** explains the model. It covers the convergence contract,
-playbooks and packages, variables and secrets, scheduling, the wscript
+playbooks and packages, variables and secrets, scheduling, the Jarrah
 language, the host API and the testlab, and it closes with four how-to
 chapters for common tasks. Start with
 [The convergence contract](guide_convergence).
@@ -92,7 +92,7 @@ PROSE
 
   p <<'PROSE'
 **Reference** lists every block of `playbook.wcl` and `package.wcl`, the
-script entry points, the test block, the wscript prelude and built-in methods,
+script entry points, the test block, the Jarrah prelude and built-in methods,
 and one chapter per host API module. Start with [playbook.wcl](ref_playbook).
 PROSE
 

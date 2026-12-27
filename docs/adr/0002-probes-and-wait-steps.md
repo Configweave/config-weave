@@ -23,7 +23,7 @@ with `sleep`. That works badly in four ways:
 
 ## Decision
 
-Add a **probe**: a declared wscript readiness check with the single entry
+Add a **probe**: a declared Jarrah readiness check with the single entry
 point `fn ready(params: Value) -> bool` (or `Result[bool, string]`). Add a
 **wait step**: a step that names a probe with `wait_for` instead of
 `resource`, with a required `timeout`, an optional `interval` (default
@@ -104,7 +104,7 @@ Five rules shape how a wait step runs:
   caught up?", and the convergence contract, the re-check and the
   testlab's three-run protocol would all have to learn which one a given
   step meant.
-- **An inline wscript expression on the step** (`ready = "…"`). Shorter
+- **An inline Jarrah expression on the step** (`ready = "…"`). Shorter
   for one-off checks, but it compiles at run time, has no declared params
   and cannot be shared. `weave.command` covers the one-off case with a
   shell line, and a declared probe covers the rest.

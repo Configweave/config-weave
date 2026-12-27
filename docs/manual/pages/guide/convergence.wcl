@@ -47,7 +47,7 @@ PROSE
   }
 
   p <<'PROSE'
-A script that returns `Err`, or one that faults inside the wscript virtual machine, maps to the step's Error status. Steps that were never dispatched, because the run halted or never started, report as Not Run, so every step in a play has a status even after a halt. Output a script writes through the `log` module, or through `print`, appears in the run output and in the NDJSON log alongside the step that produced it.
+A script that returns `Err`, or one that faults inside the Jarrah virtual machine, maps to the step's Error status. Steps that were never dispatched, because the run halted or never started, report as Not Run, so every step in a play has a status even after a halt. Output a script writes through the `log` module, or through `print`, appears in the run output and in the NDJSON log alongside the step that produced it.
 PROSE
 
   p <<'PROSE'

@@ -13,8 +13,8 @@ page ref_mod_xml {
   p <<'PROSE'
 `use xml` parses and serializes XML over the [Value type](ref_value), for
 the configuration files that JSON and TOML do not cover, such as a
-`.csproj` or a `web.config`. config-weave registers it from wscript-std.
-Every function returns `Result[…, string]`.
+`.csproj` or a `web.config`. config-weave registers it from jarrah-std.
+Every function returns `Result[…, string]`. Parsing rejects malformed XML. Serialization rejects invalid element and attribute names.
 PROSE
 
   h2 "parse"
