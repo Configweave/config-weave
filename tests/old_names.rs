@@ -128,7 +128,10 @@ fn fixture(ext: &str) -> tempfile::TempDir {
     put("pkgs/all/lab-dir/vmlab.wcl", "");
     put("lib/shared.EXT", "fn s() -> string { \" shared\" }\n");
     put("pkgs/all/lib/helper.EXT", "fn h() -> string { \"lib\" }\n");
-    put("pkgs/all/scripts/near.EXT", "fn n() -> string { \" near\" }\n");
+    put(
+        "pkgs/all/scripts/near.EXT",
+        "fn n() -> string { \" near\" }\n",
+    );
     put(
         "probes/up.EXT",
         "use shared\nuse value\nfn ready(params: Value) -> bool { shared::s() == \" shared\" }\n",
@@ -305,7 +308,11 @@ fn a_bare_use_takes_the_new_ending_first_in_each_directory() {
     let root = dir.path();
     std::fs::remove_file(root.join("pkgs/all/lib/helper.jrh")).unwrap();
     // The package's directory comes before the playbook's, whatever the ending.
-    write(root, "lib/helper.jrh", "fn h() -> string { \"playbook\" }\n");
+    write(
+        root,
+        "lib/helper.jrh",
+        "fn h() -> string { \"playbook\" }\n",
+    );
     let put = |ext: &str| {
         let body = format!("fn h() -> string {{ \"{ext}\" }}\n");
         write(root, &format!("pkgs/all/lib/helper.{ext}"), &body);
@@ -342,13 +349,20 @@ fn a_bare_use_takes_the_new_ending_first_in_each_directory() {
 fn an_ignored_file_beside_the_script_is_named() {
     let dir = fixture("jrh");
     let root = dir.path();
-    write(root, "pkgs/all/scripts/helper.jrh", "fn h() -> string { \"beside\" }\n");
+    write(
+        root,
+        "pkgs/all/scripts/helper.jrh",
+        "fn h() -> string { \"beside\" }\n",
+    );
     write(root, "pkgs/all/scripts/helper.ws", "not even a script");
     let (text, stderr) = text_of(root);
     assert_eq!(text, "beside shared near");
     let lines = warnings(&stderr);
     assert_eq!(lines.len(), 1, "{stderr}");
-    assert!(lines[0].contains("helper.ws` beside it is ignored"), "{stderr}");
+    assert!(
+        lines[0].contains("helper.ws` beside it is ignored"),
+        "{stderr}"
+    );
 }
 
 #[test]
@@ -368,7 +382,11 @@ fn a_written_path_loads_exactly_that_file() {
 fn a_lib_file_is_checked_with_each_ending() {
     for ext in ENDINGS {
         let dir = fixture(ext);
-        write(dir.path(), &format!("lib/orphan.{ext}"), "fn f() -> int { nope() }\n");
+        write(
+            dir.path(),
+            &format!("lib/orphan.{ext}"),
+            "fn f() -> int { nope() }\n",
+        );
         write(
             dir.path(),
             &format!("pkgs/all/lib/fs.{ext}"),
@@ -377,7 +395,10 @@ fn a_lib_file_is_checked_with_each_ending() {
         let (code, stdout, stderr) = run_in(dir.path(), &["check", ".", "p"]);
         assert_eq!(code, 2, "{stdout}{stderr}");
         assert!(stderr.contains(&format!("orphan.{ext}")), "{stderr}");
-        assert!(stderr.contains("shadowed by the host module 'fs'"), "{stderr}");
+        assert!(
+            stderr.contains("shadowed by the host module 'fs'"),
+            "{stderr}"
+        );
         assert!(stderr.contains("failed with 2 errors"), "{stderr}");
         let count = warnings(&stderr).len();
         assert_eq!(count, usize::from(ext != "jrh"), "{stderr}");
@@ -419,7 +440,14 @@ fn a_playbook_from_before_the_rename_gives_the_same_result() {
         }
         assert_eq!(warnings(&new_stderr).len(), 0, "{new_stderr}");
     }
-    let args = ["apply", ".", "baseline", "--var", "work_root=work", "--json"];
+    let args = [
+        "apply",
+        ".",
+        "baseline",
+        "--var",
+        "work_root=work",
+        "--json",
+    ];
     for status in ["configured", "already_configured"] {
         for root in [old.path(), new.path()] {
             let (code, stdout, stderr) = run_in(root, &args);

@@ -177,10 +177,7 @@ mod tests {
             std::fs::write(root.join("lib").join(name), "").unwrap();
         }
         let (new, ws) = (root.join("lib/x.jrh"), root.join("lib/x.ws"));
-        assert_eq!(
-            passed_over(&new),
-            [ws.clone(), root.join("lib/x.wscript")]
-        );
+        assert_eq!(passed_over(&new), [ws.clone(), root.join("lib/x.wscript")]);
         assert_eq!(passed_over(&ws), [root.join("lib/x.wscript")]);
 
         let mut names = OldNames::default();

@@ -215,7 +215,9 @@ pub fn compile_all(
 
         for res in pkg.resources.values() {
             let path = res.script.display_path();
-            if let Some((unit, source)) = compile_script(ctx, &resolver, &res.script, &mut diags, old_names) {
+            if let Some((unit, source)) =
+                compile_script(ctx, &resolver, &res.script, &mut diags, old_names)
+            {
                 let check = entry_kind::<CheckResult>(&unit, "check", &path, &source, &mut diags);
                 let apply = entry_kind::<ApplyResult>(&unit, "apply", &path, &source, &mut diags);
                 if let (Some(check), Some(apply)) = (check, apply) {
@@ -228,7 +230,9 @@ pub fn compile_all(
         }
         for g in pkg.gatherers.values() {
             let path = g.script.display_path();
-            if let Some((unit, source)) = compile_script(ctx, &resolver, &g.script, &mut diags, old_names) {
+            if let Some((unit, source)) =
+                compile_script(ctx, &resolver, &g.script, &mut diags, old_names)
+            {
                 let gather = entry_kind::<DynValue>(&unit, "gather", &path, &source, &mut diags);
                 if let Some(gather) = gather {
                     gatherers.insert(
@@ -247,13 +251,16 @@ pub fn compile_all(
             let Some(script) = &t.verify else {
                 continue;
             };
-            if let Some((unit, source)) = compile_one(ctx, &resolver, script, &mut diags, old_names) {
+            if let Some((unit, source)) = compile_one(ctx, &resolver, script, &mut diags, old_names)
+            {
                 entry_kind::<bool>(&unit, "verify", script, &source, &mut diags);
             }
         }
         for s in &pkg.scenarios {
             let sctx = scenario_ctx.get_or_insert_with(crate::hostapi::scenario_context);
-            if let Some((unit, source)) = compile_one(sctx, &resolver, &s.script, &mut diags, old_names) {
+            if let Some((unit, source)) =
+                compile_one(sctx, &resolver, &s.script, &mut diags, old_names)
+            {
                 check_run_contract(&unit, &s.script, &source, &mut diags);
             }
         }
@@ -268,7 +275,13 @@ pub fn compile_all(
             probes.insert(p.name.clone(), probe);
         }
     }
-    compile_lib(ctx, &root_resolver, &pb.root.join("lib"), &mut diags, old_names);
+    compile_lib(
+        ctx,
+        &root_resolver,
+        &pb.root.join("lib"),
+        &mut diags,
+        old_names,
+    );
 
     if diags.is_empty() {
         Ok(ScriptSet {
@@ -373,10 +386,10 @@ fn compile_source(
     }
 }
 
-/// Shared Jarrah code under `lib/` (each of [`SCRIPT_EXTS`]) must compile too, and may
-/// import its siblings — `compile_source` passes the same resolver, so a
-/// helper that `use`s another helper validates here rather than failing
-/// later inside the resource that imports it.
+/// Shared Jarrah code under `lib/` (each of [`SCRIPT_EXTS`]) must compile
+/// too, and may import its siblings — `compile_source` passes the same
+/// resolver, so a helper that `use`s another helper validates here rather
+/// than failing later inside the resource that imports it.
 ///
 /// With `x.jrh` and `x.ws` side by side, `use x` never takes the old one, so
 /// its warning says that and not how to rename it.
@@ -412,8 +425,8 @@ fn compile_lib(
     }
 }
 
-/// A `lib/<name>.jrh` (or an old ending) named after a host module can never be imported: the
-/// resolver gives host modules precedence, so `use <name>` binds the host
+/// A `lib/<name>.jrh` (or an old ending) named after a host module can never
+/// be imported: the resolver gives host modules precedence, so `use <name>` binds the host
 /// API and every call into the file fails as a missing item. A new host
 /// module can collide with a helper that worked on the previous release,
 /// so this names the cause instead of leaving a missing-item error.
