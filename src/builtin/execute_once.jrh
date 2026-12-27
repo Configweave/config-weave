@@ -31,7 +31,7 @@ use sys
 use registry
 use lib
 
-// Where the Windows record lives. A function, because wscript `const`
+// Where the Windows record lives. A function, because Jarrah `const`
 // items belong to interface files only.
 fn registry_key() -> string { "HKLM\\Software\\config-weave\\Once" }
 

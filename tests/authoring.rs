@@ -1,7 +1,7 @@
-//! M7 gate: init → validate → docs produces a browsable site; wscripti emits
+//! M7 gate: init → validate → docs produces a browsable site; jrhi emits
 //! the full host API for the LSP/jarrah-check authoring loop.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 
 fn bin() -> PathBuf {
@@ -20,15 +20,15 @@ fn wcl_bin() -> Option<String> {
 }
 
 #[test]
-fn wscripti_emits_full_host_api() {
+fn jrhi_emits_full_host_api() {
     let dir = tempfile::tempdir().unwrap();
     let out = Command::new(bin())
-        .args(["wscripti", dir.path().to_str().unwrap()])
+        .args(["jrhi", dir.path().to_str().unwrap()])
         .output()
         .unwrap();
     assert_eq!(out.status.code(), Some(0));
 
-    let wscripti = std::fs::read_to_string(dir.path().join("weave.wscripti")).unwrap();
+    let interface = std::fs::read_to_string(dir.path().join("weave.jrhi")).unwrap();
     // Every module is present on every platform (PRD §7), including the
     // Windows-only ones, plus the contract types.
     for module in [
@@ -53,8 +53,8 @@ fn wscripti_emits_full_host_api() {
         "mod com",
     ] {
         assert!(
-            wscripti.contains(module),
-            "missing `{module}` in weave.wscripti"
+            interface.contains(module),
+            "missing `{module}` in weave.jrhi"
         );
     }
     for ty in [
@@ -63,11 +63,71 @@ fn wscripti_emits_full_host_api() {
         "struct CmdOutput",
         "ComObject",
     ] {
-        assert!(wscripti.contains(ty), "missing `{ty}` in weave.wscripti");
+        assert!(interface.contains(ty), "missing `{ty}` in weave.jrhi");
     }
 
-    let manifest = std::fs::read_to_string(dir.path().join("wscript.toml")).unwrap();
-    assert!(manifest.contains("weave.wscripti"));
+    let manifest = std::fs::read_to_string(dir.path().join("jarrah.toml")).unwrap();
+    assert!(manifest.contains("weave.jrhi"));
+    assert_eq!(names_in(dir.path()), ["jarrah.toml", "weave.jrhi"]);
+    assert_eq!(String::from_utf8_lossy(&out.stderr), "");
+}
+
+fn names_in(dir: &Path) -> Vec<String> {
+    let entries = std::fs::read_dir(dir).unwrap();
+    let mut names: Vec<String> = entries
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    names.sort();
+    names
+}
+
+fn emit(command: &str, dir: &Path) -> (String, String) {
+    let out = Command::new(bin())
+        .args([command, dir.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(0));
+    (
+        String::from_utf8_lossy(&out.stdout).into_owned(),
+        String::from_utf8_lossy(&out.stderr).into_owned(),
+    )
+}
+
+#[test]
+fn the_old_command_wscripti_does_the_same_with_a_warning() {
+    let dir = tempfile::tempdir().unwrap();
+    let (_, stderr) = emit("wscripti", dir.path());
+    assert_eq!(names_in(dir.path()), ["jarrah.toml", "weave.jrhi"]);
+    assert_eq!(stderr.lines().count(), 1, "{stderr}");
+    assert!(stderr.contains("`config-weave jrhi`"), "{stderr}");
+
+    let help = Command::new(bin()).arg("--help").output().unwrap();
+    let help = String::from_utf8_lossy(&help.stdout).into_owned();
+    assert!(help.contains("  jrhi "), "{help}");
+    assert!(!help.contains("wscript"), "{help}");
+}
+
+#[test]
+fn an_old_manifest_is_kept_and_gets_no_second_one() {
+    let old = "interfaces = [\"weave.wscripti\"]\n# mine\n";
+    for command in ["jrhi", "wscripti"] {
+        let dir = tempfile::tempdir().unwrap();
+        let manifest = dir.path().join("wscript.toml");
+        std::fs::write(&manifest, old).unwrap();
+        let (stdout, stderr) = emit(command, dir.path());
+        assert_eq!(names_in(dir.path()), ["weave.jrhi", "wscript.toml"]);
+        assert_eq!(std::fs::read_to_string(&manifest).unwrap(), old);
+        assert!(!stdout.contains("jarrah.toml"), "{stdout}");
+        assert!(stderr.contains("rename it to `jarrah.toml`"), "{stderr}");
+        assert!(stderr.contains("write `weave.jrhi`"), "{stderr}");
+
+        // With the new manifest there is nothing to say, and it is kept too.
+        std::fs::rename(&manifest, dir.path().join("jarrah.toml")).unwrap();
+        let (_, stderr) = emit("jrhi", dir.path());
+        assert_eq!(stderr, "");
+        let kept = std::fs::read_to_string(dir.path().join("jarrah.toml")).unwrap();
+        assert_eq!(kept, old);
+    }
 }
 
 #[test]
@@ -87,10 +147,21 @@ fn init_validate_apply_docs() {
         String::from_utf8_lossy(&out.stderr)
     );
     assert!(root.join("playbook.wcl").exists());
-    assert!(root.join("weave.wscripti").exists());
-    assert!(root.join("wscript.toml").exists());
+    assert!(root.join("weave.jrhi").exists());
+    assert!(root.join("jarrah.toml").exists());
     assert!(root.join("pkgs/example/package.wcl").exists());
     assert!(root.join("lib").is_dir());
+    assert_eq!(
+        names_in(&root),
+        [
+            ".gitignore",
+            "jarrah.toml",
+            "lib",
+            "pkgs",
+            "playbook.wcl",
+            "weave.jrhi"
+        ]
+    );
 
     // init refuses to clobber
     let out = Command::new(bin())
@@ -109,6 +180,12 @@ fn init_validate_apply_docs() {
         Some(0),
         "{}",
         String::from_utf8_lossy(&out.stderr)
+    );
+
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "",
+        "a fresh playbook gives no warning"
     );
 
     // the scaffold actually converges (write into the temp dir)

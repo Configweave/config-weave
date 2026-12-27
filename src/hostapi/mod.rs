@@ -1,7 +1,7 @@
 //! The Jarrah host API Config Weave registers (PRD §7).
 //!
 //! Platform availability rule: every module is registered on every
-//! platform so compilation, validation and `.wscripti` emission are identical
+//! platform so compilation, validation and `.jrhi` emission are identical
 //! everywhere. Foreign-platform functions return runtime errors.
 
 pub mod acl;
@@ -61,7 +61,7 @@ pub const TEST_HOOKS_ENV: &str = "CONFIG_WEAVE_TEST_HOOKS";
 /// panics inside a host function, so a test can prove that the engine turns
 /// a host panic into a step error. It exists only in debug builds, and only
 /// when [`TEST_HOOKS_ENV`] is set, so release builds, the docs and the
-/// `.wscripti` output never see it.
+/// `.jrhi` output never see it.
 #[cfg(debug_assertions)]
 fn test_hooks(ctx: Context) -> Context {
     if std::env::var_os(TEST_HOOKS_ENV).is_none() {

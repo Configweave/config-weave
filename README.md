@@ -27,7 +27,7 @@ config-weave list my-playbook     # list plays
 config-weave check my-playbook baseline   # dry run (never mutates)
 config-weave apply my-playbook baseline   # converge
 config-weave docs my-playbook     # render a wdoc site to my-playbook/docs/
-config-weave wscripti                # emit .wscripti for LSP/wscript-check support
+config-weave jrhi                    # emit .jrhi for LSP/jarrah-check support
 ```
 
 Everything validates before anything runs: WCL parses, parameters
@@ -43,8 +43,8 @@ my-playbook/
   lib/                      # shared wscript code (compiled at validate time)
   pkgs/<name>/
     package.wcl             # gatherer + resource declarations (schemas)
-    resources/<r>.ws        # exports check() and apply()
-    gatherers/<g>.ws        # exports gather()
+    resources/<r>.jrh       # exports check() and apply()
+    gatherers/<g>.jrh       # exports gather()
 ```
 
 ## Building
