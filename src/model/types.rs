@@ -7,7 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use wscript_std::DynValue;
+use jarrah_std::DynValue;
 
 #[derive(Debug)]
 pub struct Playbook {
@@ -258,7 +258,7 @@ pub struct Package {
     pub probes: BTreeMap<String, ProbeDecl>,
     /// Convergence tests, in declaration order.
     pub tests: Vec<TestDecl>,
-    /// Wscript-scripted scenarios, in declaration order.
+    /// Jarrah-scripted scenarios, in declaration order.
     pub scenarios: Vec<ScenarioDecl>,
 }
 
@@ -318,7 +318,7 @@ impl ScriptSource {
         }
     }
 
-    /// What diagnostics and the wscript source map call this script.
+    /// What diagnostics and the Jarrah source map call this script.
     pub fn display_path(&self) -> PathBuf {
         match self {
             ScriptSource::File(p) => p.clone(),
@@ -468,14 +468,14 @@ pub struct TestDecl {
     /// Optional shell provisioning, run after `ready` and before anything
     /// else: `sh -c` on linux, a `.cmd` batch file on windows.
     pub setup: Option<String>,
-    /// Absolute path to the optional wscript verify script.
+    /// Absolute path to the optional Jarrah verify script.
     pub verify: Option<PathBuf>,
     pub steps: Vec<TestStep>,
     pub gathers: Vec<TestGather>,
     pub span: (usize, usize),
 }
 
-/// A wscript-scripted, multi-stage test declared in `package.wcl`, executed
+/// A Jarrah-scripted, multi-stage test declared in `package.wcl`, executed
 /// by `config-weave test` over a declared vmlab lab. The driver script
 /// brings VMs up by name, applies config-weave, reboots, and asserts —
 /// see `hostapi::testlab`.
@@ -485,7 +485,7 @@ pub struct ScenarioDecl {
     pub description: String,
     /// Absolute path to the lab directory holding a `vmlab.wcl`.
     pub lab: PathBuf,
-    /// Absolute path to the driver wscript script (`fn run(lab) -> bool`).
+    /// Absolute path to the driver Jarrah script (`fn run(lab) -> bool`).
     pub script: PathBuf,
 }
 

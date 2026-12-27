@@ -997,7 +997,7 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
             Err(e) => return fail(format!("invalid --params-json: {e}")),
         };
         match convert::json_to_dyn(&parsed) {
-            Ok(wscript_std::DynValue::Map(m)) => params.extend(m),
+            Ok(jarrah_std::DynValue::Map(m)) => params.extend(m),
             Ok(_) => return fail("--params-json must be a JSON object".into()),
             Err(e) => return fail(format!("invalid --params-json: {e}")),
         }
@@ -1014,7 +1014,7 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
             return EXIT_VALIDATION;
         }
     };
-    match engine::gather::run_single(&scripts, &ctx, gatherer, wscript_std::DynValue::Map(params)) {
+    match engine::gather::run_single(&scripts, &ctx, gatherer, jarrah_std::DynValue::Map(params)) {
         Ok(value) => {
             println!(
                 "{}",
@@ -1026,13 +1026,13 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
     }
 }
 
-/// `__verify`: compile a wscript verify script against the host API and run
+/// `__verify`: compile a Jarrah verify script against the host API and run
 /// `verify(facts)`. Exit 0 = passed, 1 = failed (message on stdout),
 /// 2 = the script is broken. The testlab runner execs this inside the
 /// container; host-runnable too.
 fn cmd_run_verify(script: &std::path::Path, facts: Option<&std::path::Path>) -> u8 {
-    use wscript::UnitExt;
-    use wscript_std::DynValue;
+    use jarrah::UnitExt;
+    use jarrah_std::DynValue;
 
     let source = match std::fs::read_to_string(script) {
         Ok(s) => s,
@@ -1049,7 +1049,7 @@ fn cmd_run_verify(script: &std::path::Path, facts: Option<&std::path::Path>) -> 
     let unit = match ctx.compile_entry(&script.display().to_string(), &source, &resolver) {
         Ok(compiled) => compiled.unit,
         Err(failure) => {
-            print_diags(&Diag::from_wscript(
+            print_diags(&Diag::from_jarrah(
                 &failure.diags,
                 &failure.sources,
                 &failure.source_map,

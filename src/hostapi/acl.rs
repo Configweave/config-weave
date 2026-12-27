@@ -5,8 +5,8 @@
 //! converges, so a check script can call it. Registered on every platform;
 //! calls fail at runtime off Windows.
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 #[cfg(not(windows))]
 const NOT_WINDOWS: &str = "the 'acl' module is only available on Windows";
@@ -21,7 +21,7 @@ mod codec {
     use std::collections::{HashMap, HashSet};
     use std::fmt;
 
-    use wscript_std::DynValue;
+    use jarrah_std::DynValue;
 
     use crate::hostapi::registry::codec::{View, parse_view};
 
@@ -1738,6 +1738,7 @@ mod win {
 
     use super::codec::{self, Descriptor, Names, Principal, PrincipalRef, Sid, Target};
     use crate::hostapi::registry::win::split_hive;
+    use jarrah_std::DynValue;
     use windows::Win32::Foundation::{
         CloseHandle, ERROR_FILE_NOT_FOUND, ERROR_NOT_ALL_ASSIGNED, ERROR_PATH_NOT_FOUND,
         ERROR_SUCCESS, GetLastError, HANDLE, HLOCAL, LUID, LocalFree, WIN32_ERROR,
@@ -1764,7 +1765,6 @@ mod win {
     use windows::Win32::System::SystemInformation::{ComputerNameNetBIOS, GetComputerNameExW};
     use windows::Win32::System::Threading::{GetCurrentThread, OpenThreadToken};
     use windows::core::{HSTRING, PCWSTR, PWSTR};
-    use wscript_std::DynValue;
 
     /// The text of a Win32 error, without the HRESULT the `Display` of
     /// `windows::core::Error` appends.

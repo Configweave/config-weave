@@ -1,15 +1,15 @@
-//! The `data` module (PRD §7). JSON and TOML are wscript-std modules
+//! The `data` module (PRD §7). JSON and TOML are jarrah-std modules
 //! (`use json`, `use toml`) registered as-is — re-exported, not
 //! duplicated, per the PRD's overlap note. This module adds INI, which
-//! wscript-std does not cover.
+//! jarrah-std does not cover.
 //!
 //! INI maps to a `Value` map of sections: keys before any `[section]`
 //! header land under `""`. All INI values are strings.
 
 use std::collections::HashMap;
 
-use wscript::Module;
-use wscript_std::DynValue;
+use jarrah::Module;
+use jarrah_std::DynValue;
 
 /// Parse INI text. A header that repeats adds its keys to the section
 /// already read, and a repeated key takes the later value. Comment lines
