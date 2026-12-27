@@ -26,9 +26,8 @@ site config_weave {
   theme            = :nord
   accent           = :cyan
   theme_toggle     = true
-  // Flat anchor menu (the single landing page carries every section);
-  // dropdown menus are a `webpage`-template feature, so keep it flat.
-  menu {
+  // The landing page carries every section.
+  nav {
     item "How it works" { href = "#how" }
     item "Packages"     { href = "#packages" }
     item "Reference"    { href = "#reference" }

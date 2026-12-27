@@ -3,8 +3,7 @@ name: Deploy Site
 # Builds the config-weave docs/landing site (docs/main.wcl -> docs/_site) with
 # the `wcl` CLI and deploys it to Cloudflare Pages (project "config-weave",
 # configured in wrangler.toml). `wcl` lives in the sibling WCL repo, which is
-# not checked out here, so we fetch a prebuilt release binary via the WCL
-# project's install script (https://wcl.dev/install.sh). Runs only when docs/
+# not checked out here, so we fetch a prebuilt release binary. Runs only when docs/
 # (or this workflow) change on main, so an ordinary code push doesn't trigger a
 # deploy.
 
@@ -27,13 +26,13 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install wcl CLI
-        # Pinned to an exact pre-release (CFW-37, CFW-39). Unpinned `--pre` installs
-        # the newest wcl. 0.42.1 needs glibc 2.43 (libm), newer than the runner, and
-        # 0.38.1 to 0.41.1 need glibc 2.39. The docs build passes with 0.41.1 (CFW-39).
-        # Bump the pin only after `wcl wdoc build docs/main.wcl` passes with it.
-        # install.sh drops the binary in ~/.local/bin, which isn't on PATH by default — export it.
+        # Match Cargo.toml and use the static build so the runner's glibc version is immaterial.
+        env:
+          WCL_VERSION: 0.43.0-alpha
         run: |
-          curl -fsSL https://wcl.dev/install.sh | sh -s -- --version 0.41.1-alpha
+          curl -fsSL "https://github.com/wiltaylor/wcl/releases/download/v${WCL_VERSION}/wcl-${WCL_VERSION}-linux-x86_64-musl" -o wcl
+          echo "a1e0e7ca7e5fa2b5c02844ba9d9b80c2f8d872d5fb4f93a1f025a402d0188b33  wcl" | sha256sum -c -
+          install -Dm755 wcl "$HOME/.local/bin/wcl"
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
 
       - name: Build docs site
