@@ -19,87 +19,8 @@
 // follows the site `theme` / `accent` and the standard wdoc theme
 // toggle — no bespoke palette, no parallel toggle script.
 
-// ── Styling ──────────────────────────────────────────────────────────
-// One structured rule per selector; declaration bodies stay CSS text.
-// (Ported from the previous single stylesheet heredoc.)
-base "[class~='ws-banner'] .callout" { sites = [:config_weave]  css = "display: flex; align-items: center; justify-content: center; gap: 0.75rem; max-width: 70rem; margin: 0 auto; padding: 0.45rem 1rem; border: 0; border-radius: 0; background: none; font-size: 0.85rem;" }
-base "[class~='ws-banner'] .callout-title, [class~='ws-banner'] .callout-body p" { sites = [:config_weave]  css = "margin: 0;" }
-base ".lp-hero" { sites = [:config_weave]  css = "position: relative; text-align: center; padding: 4.5rem 0 3rem;" }
-base ".lp-hero > :not(.lp-hero-bg)" { sites = [:config_weave]  css = "position: relative;" }
-base ".lp-hero-bg" { sites = [:config_weave]  css = "position: absolute; inset: 0; pointer-events: none; opacity: 0.55; background-image: linear-gradient(var(--wdoc-border, rgba(127,127,127,0.25)) 1px, transparent 1px), linear-gradient(90deg, var(--wdoc-border, rgba(127,127,127,0.25)) 1px, transparent 1px); background-size: 44px 44px; -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 0%, transparent 72%); mask-image: radial-gradient(ellipse 70% 60% at 50% 30%, #000 0%, transparent 72%);" }
-base ".lp-badge" { sites = [:config_weave]  css = "display: inline-flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.3rem 0.8rem; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 999px; background: var(--wdoc-bg-alt, transparent); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wdoc-fg-muted, inherit);" }
-base ".lp-badge::before" { sites = [:config_weave]  css = "content: ''; width: 6px; height: 6px; border-radius: 999px; background: var(--wdoc-accent, #4060ff);" }
-base ".lp-hero h1" { sites = [:config_weave]  css = "margin: 1.4rem auto 0; max-width: 16ch; font-size: clamp(2.4rem, 6vw, 4rem); line-height: 1.05; letter-spacing: -0.03em; text-wrap: balance;" }
-base ".lp-hero .lp-lede" { sites = [:config_weave]  css = "margin: 1.3rem auto 0;" }
-base ".lp-lede" { sites = [:config_weave]  css = "max-width: 60ch; font-size: 1.05rem; line-height: 1.6; color: var(--wdoc-fg-muted, inherit);" }
-base ".lp-ctas" { sites = [:config_weave]  css = "display: flex; gap: 0.75rem; justify-content: center; flex-wrap: wrap; margin-top: 2rem;" }
-base ".lp-ctas p" { sites = [:config_weave]  css = "margin: 0;" }
-base ".lp-cta a" { sites = [:config_weave]  css = "display: inline-flex; align-items: center; gap: 0.5rem; height: 2.6rem; padding: 0 1.25rem; border-radius: 6px; font-weight: 600; font-size: 0.9rem; text-decoration: none;" }
-base ".lp-cta-primary a" { sites = [:config_weave]  css = "background: var(--wdoc-accent, #4060ff); color: var(--wdoc-on-accent, #fff); border: 1px solid transparent;" }
-base ".lp-cta-primary a::after" { sites = [:config_weave]  css = "content: '→';" }
-base ".lp-cta-primary a:hover" { sites = [:config_weave]  css = "background: color-mix(in srgb, var(--wdoc-accent, #4060ff) 85%, var(--wdoc-fg, #000) 15%);" }
-base ".lp-cta-ghost a" { sites = [:config_weave]  css = "background: transparent; color: inherit; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); font-weight: 500;" }
-base ".lp-cta-ghost a:hover" { sites = [:config_weave]  css = "border-color: var(--wdoc-border-strong, rgba(127,127,127,0.7)); background: var(--wdoc-bg-alt, transparent);" }
-base ".lp-hero-footnote" { sites = [:config_weave]  css = "margin-top: 1.4rem; font-size: 0.8rem; color: var(--wdoc-fg-subtle, inherit);" }
-base ".lp-section" { sites = [:config_weave]  css = "padding: 2.75rem 0 1rem;" }
-base ".lp-section-head" { sites = [:config_weave]  css = "display: block; text-align: center; max-width: 60ch; margin: 0 auto 2.25rem;" }
-base ".lp-section-head h2, .lp-showcase-text h2" { sites = [:config_weave]  css = "margin: 0.7rem 0 0; font-size: 1.9rem; letter-spacing: -0.02em; line-height: 1.12;" }
-base ".lp-section-head .lp-lede" { sites = [:config_weave]  css = "margin: 0.85rem auto 0; font-size: 1rem;" }
-base ".lp-eyebrow" { sites = [:config_weave]  css = "margin: 0; font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wdoc-fg-subtle, inherit);" }
-base ".lp-grid" { sites = [:config_weave]  css = "display: grid; grid-template-columns: repeat(auto-fit, minmax(17.5rem, 1fr)); gap: 1rem;" }
-base ".lp-card, .lp-refcard" { sites = [:config_weave]  css = "display: flex; flex-direction: column; margin: 0; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 8px; background: var(--wdoc-bg-alt, transparent); padding: 1.4rem;" }
-base ".lp-card:hover, .lp-refcard:hover" { sites = [:config_weave]  css = "border-color: var(--wdoc-border-strong, rgba(127,127,127,0.7));" }
-base ".lp-card-icon" { sites = [:config_weave]  css = "display: inline-flex; align-items: center; justify-content: center; width: 2.25rem; height: 2.25rem; margin: 0 0 0.85rem; border-radius: 8px; background: color-mix(in srgb, var(--wdoc-accent, #4060ff) 14%, transparent); color: var(--wdoc-accent, #4060ff);" }
-base ".lp-card-icon svg.wdoc-icon" { sites = [:config_weave]  css = "width: 1.2rem; height: 1.2rem;" }
-base ".lp-card h3" { sites = [:config_weave]  css = "margin: 0 0 0.4rem; font-size: 1rem;" }
-base ".lp-card p:last-child, .lp-refcard p" { sites = [:config_weave]  css = "margin: 0; font-size: 0.88rem; line-height: 1.6; color: var(--wdoc-fg-muted, inherit);" }
-base ".lp-refcard-head" { sites = [:config_weave]  css = "display: flex; align-items: center; gap: 0.65rem; margin-bottom: 0.85rem;" }
-base ".lp-refcard-head .lp-card-icon" { sites = [:config_weave]  css = "margin: 0;" }
-base ".lp-refcard-name" { sites = [:config_weave]  css = "margin: 0; font-family: var(--wdoc-font-mono, ui-monospace, monospace); font-weight: 600; font-size: 1.05rem; color: var(--wdoc-heading, inherit);" }
-base ".lp-refcard-body" { sites = [:config_weave]  css = "flex: 1; margin-bottom: 1rem;" }
-base ".lp-refcard-cta" { sites = [:config_weave]  css = "font-size: 0.85rem; font-weight: 500;" }
-base ".lp-showcase" { sites = [:config_weave]  css = "display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.75rem; align-items: start;" }
-base ".lp-codepanel" { sites = [:config_weave]  css = "margin: 0; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 8px; background: var(--wdoc-bg-alt, transparent); overflow: hidden;" }
-base ".lp-codehead" { sites = [:config_weave]  css = "display: flex; align-items: center; gap: 0.6rem; padding: 0.5rem 0.9rem; border-bottom: 1px solid var(--wdoc-border, rgba(127,127,127,0.25)); background: var(--wdoc-bg-inset, rgba(127,127,127,0.08)); font-family: var(--wdoc-font-mono, ui-monospace, monospace); font-size: 0.8rem; color: var(--wdoc-fg-muted, inherit);" }
-// `lp-codename` is a hook only: the filename span inherits the head's styling.
+// The landing site loads the component styles from landing.css.
 class "lp-codename" { sites = [:config_weave] }
-base ".lp-codehead svg.wdoc-icon" { sites = [:config_weave]  css = "width: 0.95rem; height: 0.95rem;" }
-base ".lp-codetag" { sites = [:config_weave]  css = "margin-left: auto; padding: 0.1rem 0.5rem; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 4px; font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase;" }
-base ".lp-code" { sites = [:config_weave]  css = "margin: 0; padding: 1.1rem 1.25rem; overflow-x: auto; line-height: 1.65; font-size: 0.85rem;" }
-base ".lp-code code" { sites = [:config_weave]  css = "background: none; border: 0; padding: 0;" }
-base ".lp-termgrid" { sites = [:config_weave]  css = "display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 1rem; align-items: start;" }
-base ".lp-termtag" { sites = [:config_weave]  css = "margin-left: auto; padding: 0.1rem 0.5rem; border: 1px solid color-mix(in srgb, var(--wdoc-accent, #4060ff) 45%, transparent); border-radius: 4px; font-size: 0.65rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wdoc-accent, #4060ff);" }
-base ".lp-showcase-text" { sites = [:config_weave]  css = "display: block;" }
-base ".lp-showcase-text p:last-child" { sites = [:config_weave]  css = "margin-bottom: 0; max-width: 62ch; color: var(--wdoc-fg-muted, inherit); line-height: 1.65;" }
-base ".lp-steps-panel" { sites = [:config_weave]  css = "border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 8px; background: var(--wdoc-bg-alt, transparent); padding: 1.9rem;" }
-base ".lp-steps-panel .lp-section-head" { sites = [:config_weave]  css = "text-align: left; margin: 0 0 1.5rem; max-width: 60ch;" }
-base "ol.lp-steps" { sites = [:config_weave]  css = "list-style: none; counter-reset: lp-step; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1rem;" }
-base "ol.lp-steps > li" { sites = [:config_weave]  css = "position: relative; padding-left: 2.5rem;" }
-base "ol.lp-steps > li::before" { sites = [:config_weave]  css = "counter-increment: lp-step; content: counter(lp-step); position: absolute; left: 0; top: 0; width: 1.5rem; height: 1.5rem; display: inline-flex; align-items: center; justify-content: center; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.35)); border-radius: 999px; font-size: 0.75rem; font-weight: 600; font-family: var(--wdoc-font-mono, ui-monospace, monospace); color: var(--wdoc-fg-muted, inherit);" }
-base ".lp-step-title" { sites = [:config_weave]  css = "margin: 0 0 0.5rem; font-weight: 500;" }
-base ".lp-cmd" { sites = [:config_weave]  css = "margin: 0; padding: 0.65rem 0.9rem; border: 1px solid var(--wdoc-border, rgba(127,127,127,0.25)); border-radius: 6px; background: var(--wdoc-bg-inset, rgba(127,127,127,0.06)); font-size: 0.85rem; overflow-x: auto; white-space: nowrap;" }
-base ".lp-cmd::before" { sites = [:config_weave]  css = "content: '$ '; color: var(--wdoc-fg-subtle, inherit); font-family: var(--wdoc-font-mono, ui-monospace, monospace);" }
-base ".lp-cmd code" { sites = [:config_weave]  css = "background: none; border: 0; padding: 0;" }
-base "footer[class~='ws-footer']" { sites = [:config_weave]  css = "opacity: 1; text-align: left; padding: 0;" }
-base ".lp-footgrid" { sites = [:config_weave]  css = "max-width: 70rem; margin: 0 auto; padding: 2.75rem clamp(1rem, 5vw, 3rem); display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 2rem;" }
-base ".lp-footbrand p" { sites = [:config_weave]  css = "margin: 0 0 0.75rem;" }
-base ".lp-footlogo" { sites = [:config_weave]  css = "display: flex; align-items: center; gap: 0.6rem; font-family: var(--wdoc-font-mono, ui-monospace, monospace); font-weight: 600; color: var(--wdoc-heading, inherit);" }
-base ".lp-footlogo svg.wdoc-icon" { sites = [:config_weave]  css = "width: 1.1rem; height: 1.1rem; color: var(--wdoc-accent, #4060ff);" }
-base ".lp-foottag" { sites = [:config_weave]  css = "max-width: 34ch; font-size: 0.85rem; line-height: 1.6; color: var(--wdoc-fg-subtle, inherit);" }
-base ".lp-footcol p" { sites = [:config_weave]  css = "margin: 0 0 0.55rem; font-size: 0.85rem;" }
-base ".lp-foothead" { sites = [:config_weave]  css = "font-size: 0.7rem; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: var(--wdoc-fg-subtle, inherit);" }
-base ".lp-footlink a" { sites = [:config_weave]  css = "color: var(--wdoc-fg-muted, inherit); text-decoration: none;" }
-base ".lp-footlink a:hover" { sites = [:config_weave]  css = "color: var(--wdoc-fg, inherit);" }
-base ".lp-footbottom" { sites = [:config_weave]  css = "display: flex; flex-wrap: wrap; gap: 0.75rem; justify-content: space-between; max-width: 70rem; margin: 0 auto; padding: 1rem clamp(1rem, 5vw, 3rem); border-top: 1px solid var(--wdoc-border, rgba(127,127,127,0.2));" }
-base ".lp-footbottom p" { sites = [:config_weave]  css = "margin: 0; font-size: 0.75rem; color: var(--wdoc-fg-subtle, inherit);" }
-media "(max-width: 48rem)" {
-  sites = [:config_weave]
-  base ".lp-footgrid" { css = "grid-template-columns: 1fr 1fr;" }
-}
-media "(prefers-reduced-motion: reduce)" {
-  sites = [:config_weave]
-  base ".lp-hero-bg" { css = "opacity: 0.3;" }
-}
 
 // ── Child-element helpers ────────────────────────────────────────────
 // Top-level `let` fns so every parent `lower` can map its materialised

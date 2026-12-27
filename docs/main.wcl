@@ -26,6 +26,8 @@ site config_weave {
   theme            = :nord
   accent           = :cyan
   theme_toggle     = true
+  assets           = ["landing.css"]
+  stylesheets      = ["landing.css"]
   // The landing page carries every section.
   nav {
     item "How it works" { href = "#how" }
