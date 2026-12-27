@@ -341,7 +341,9 @@ fn mode_without_acl(file: &File, mode: u32) -> Result<u32> {
     // A version of 4 bytes, then entries of tag, permissions and id.
     let perm = |tag: u16| {
         acl.get(4..)?
-            .chunks_exact(8)
+            .as_chunks::<8>()
+            .0
+            .iter()
             .find(|e| u16::from_le_bytes([e[0], e[1]]) == tag)
             .map(|e| u32::from(u16::from_le_bytes([e[2], e[3]])))
     };
