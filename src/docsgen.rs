@@ -237,7 +237,7 @@ fn emit(pb: &Playbook, pkg_only: bool) -> String {
     w
 }
 
-/// The site block: an mdBook-style `:book` site whose sidebar `toc` mirrors
+/// The site block: an mdBook-style `:book` site whose sidebar `nav` mirrors
 /// the page tree — overview, plays, the playbook's own composites and probes,
 /// then each package with its resources, composites, probes and gatherers
 /// grouped under their own section headings.
@@ -247,14 +247,14 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
     let _ = writeln!(w, "  title = \"{}\"", esc(&pb.name));
     let _ = writeln!(w, "  theme_toggle = true");
     let _ = writeln!(w, "  search = true");
-    let _ = writeln!(w, "  toc {{");
-    let _ = writeln!(w, "    chapter \"Overview\" {{ page = index }}");
+    let _ = writeln!(w, "  nav {{");
+    let _ = writeln!(w, "    item \"Overview\" {{ page = index }}");
     if !pkg_only && !pb.plays.is_empty() {
-        let _ = writeln!(w, "    chapter \"Plays\" {{");
+        let _ = writeln!(w, "    item \"Plays\" {{");
         for play in &pb.plays {
             let _ = writeln!(
                 w,
-                "      chapter \"{}\" {{ page = {} }}",
+                "      item \"{}\" {{ page = {} }}",
                 esc(&play.name),
                 play_page(&play.name)
             );
@@ -262,11 +262,11 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
         let _ = writeln!(w, "    }}");
     }
     if !pkg_only && !pb.composites.is_empty() {
-        let _ = writeln!(w, "    chapter \"Composites\" {{");
+        let _ = writeln!(w, "    item \"Composites\" {{");
         for c in pb.composites.values() {
             let _ = writeln!(
                 w,
-                "      chapter \"{}\" {{ page = {} }}",
+                "      item \"{}\" {{ page = {} }}",
                 esc(&c.name),
                 composite_page("", &c.name)
             );
@@ -274,11 +274,11 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
         let _ = writeln!(w, "    }}");
     }
     if !pkg_only && !pb.probes.is_empty() {
-        let _ = writeln!(w, "    chapter \"Probes\" {{");
+        let _ = writeln!(w, "    item \"Probes\" {{");
         for p in pb.probes.values() {
             let _ = writeln!(
                 w,
-                "      chapter \"{}\" {{ page = {} }}",
+                "      item \"{}\" {{ page = {} }}",
                 esc(&p.name),
                 probe_page("", &p.name)
             );
@@ -286,16 +286,16 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
         let _ = writeln!(w, "    }}");
     }
     if !pb.packages.is_empty() {
-        let _ = writeln!(w, "    chapter \"Packages\" {{");
+        let _ = writeln!(w, "    item \"Packages\" {{");
         for pkg in pb.packages.values() {
-            let _ = writeln!(w, "      chapter \"{}\" {{", esc(&pkg.name));
+            let _ = writeln!(w, "      item \"{}\" {{", esc(&pkg.name));
             let _ = writeln!(w, "        page = {}", package_page(&pkg.name));
             if !pkg.resources.is_empty() {
-                let _ = writeln!(w, "        chapter \"Resources\" {{");
+                let _ = writeln!(w, "        item \"Resources\" {{");
                 for res in pkg.resources.values() {
                     let _ = writeln!(
                         w,
-                        "          chapter \"{}\" {{ page = {} }}",
+                        "          item \"{}\" {{ page = {} }}",
                         esc(&res.name),
                         resource_page(&pkg.name, &res.name)
                     );
@@ -303,11 +303,11 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
                 let _ = writeln!(w, "        }}");
             }
             if !pkg.composites.is_empty() {
-                let _ = writeln!(w, "        chapter \"Composites\" {{");
+                let _ = writeln!(w, "        item \"Composites\" {{");
                 for c in pkg.composites.values() {
                     let _ = writeln!(
                         w,
-                        "          chapter \"{}\" {{ page = {} }}",
+                        "          item \"{}\" {{ page = {} }}",
                         esc(&c.name),
                         composite_page(&pkg.name, &c.name)
                     );
@@ -315,11 +315,11 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
                 let _ = writeln!(w, "        }}");
             }
             if !pkg.probes.is_empty() {
-                let _ = writeln!(w, "        chapter \"Probes\" {{");
+                let _ = writeln!(w, "        item \"Probes\" {{");
                 for p in pkg.probes.values() {
                     let _ = writeln!(
                         w,
-                        "          chapter \"{}\" {{ page = {} }}",
+                        "          item \"{}\" {{ page = {} }}",
                         esc(&p.name),
                         probe_page(&pkg.name, &p.name)
                     );
@@ -327,11 +327,11 @@ fn emit_site(w: &mut String, pb: &Playbook, pkg_only: bool) {
                 let _ = writeln!(w, "        }}");
             }
             if !pkg.gatherers.is_empty() {
-                let _ = writeln!(w, "        chapter \"Gatherers\" {{");
+                let _ = writeln!(w, "        item \"Gatherers\" {{");
                 for g in pkg.gatherers.values() {
                     let _ = writeln!(
                         w,
-                        "          chapter \"{}\" {{ page = {} }}",
+                        "          item \"{}\" {{ page = {} }}",
                         esc(&g.name),
                         gatherer_page(&pkg.name, &g.name)
                     );
@@ -1130,7 +1130,8 @@ mod tests {
         assert!(src.contains("    url = \"...\""), "{src}");
         // Listed on its package page and in the site's book tree.
         assert!(src.contains("[http_ok](probe_net_http_ok)"), "{src}");
-        assert!(src.contains("chapter \"http_ok\" { page = probe_net_http_ok }"));
+        assert!(src.contains("  nav {"));
+        assert!(src.contains("item \"http_ok\" { page = probe_net_http_ok }"));
         // The playbook-local probe is documented by bare name.
         assert!(src.contains("page probe__flag {"), "{src}");
         assert!(src.contains("wait_for = \\\"flag\\\""), "{src}");

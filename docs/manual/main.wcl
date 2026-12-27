@@ -104,86 +104,86 @@ site manual {
   theme_toggle     = true
   search           = true
 
-  toc {
-    chapter "Introduction" { page = intro }
+  nav {
+    item "Introduction" { page = intro }
 
-    chapter "Getting started" {
-      chapter "Install"             { page = gs_install }
-      chapter "Your first playbook" { page = gs_first_playbook }
+    item "Getting started" {
+      item "Install"             { page = gs_install }
+      item "Your first playbook" { page = gs_first_playbook }
     }
 
-    chapter "The guide" {
-      chapter "The convergence contract"                   { page = guide_convergence }
-      chapter "Playbooks, plays and steps"                 { page = guide_playbooks }
-      chapter "Packages, resources and gatherers"          { page = guide_packages }
-      chapter "Variables and secrets"                      { page = guide_variables }
-      chapter "Scheduling and concurrency"                 { page = guide_scheduling }
-      chapter "Waiting for upstream systems"               { page = guide_waiting }
-      chapter "Jarrah: values, types and functions"       { page = guide_jarrah_basics }
-      chapter "Jarrah: structs, enums and matching"       { page = guide_jarrah_data }
-      chapter "Jarrah: containers, loops, traits and faults" { page = guide_jarrah_flow }
-      chapter "Behaviour changes in 0.13.0" { page = guide_changes_0_13_0 }
-      chapter "Moving from .ws to .jrh" { page = guide_moving_to_jarrah }
-      chapter "The host API"                               { page = guide_host_api }
-      chapter "The testlab"                                { page = guide_testlab }
-      chapter "Add a resource to a package"                { page = howto_add_resource }
-      chapter "Check, then apply"                          { page = howto_check_apply }
-      chapter "Encrypt secrets in a playbook"              { page = howto_encrypt_secrets }
-      chapter "Test a package"                             { page = howto_test_package }
+    item "The guide" {
+      item "The convergence contract"                   { page = guide_convergence }
+      item "Playbooks, plays and steps"                 { page = guide_playbooks }
+      item "Packages, resources and gatherers"          { page = guide_packages }
+      item "Variables and secrets"                      { page = guide_variables }
+      item "Scheduling and concurrency"                 { page = guide_scheduling }
+      item "Waiting for upstream systems"               { page = guide_waiting }
+      item "Jarrah: values, types and functions"       { page = guide_jarrah_basics }
+      item "Jarrah: structs, enums and matching"       { page = guide_jarrah_data }
+      item "Jarrah: containers, loops, traits and faults" { page = guide_jarrah_flow }
+      item "Behaviour changes in 0.13.0" { page = guide_changes_0_13_0 }
+      item "Moving from .ws to .jrh" { page = guide_moving_to_jarrah }
+      item "The host API"                               { page = guide_host_api }
+      item "The testlab"                                { page = guide_testlab }
+      item "Add a resource to a package"                { page = howto_add_resource }
+      item "Check, then apply"                          { page = howto_check_apply }
+      item "Encrypt secrets in a playbook"              { page = howto_encrypt_secrets }
+      item "Test a package"                             { page = howto_test_package }
     }
 
-    chapter "Reference" {
-      chapter "playbook.wcl"             { page = ref_playbook }
-      chapter "package.wcl"              { page = ref_package }
-      chapter "Script entry points"      { page = ref_scripts }
-      chapter "The test block"           { page = ref_test_block }
-      chapter "Jarrah prelude"          { page = ref_jarrah_prelude }
-      chapter "Jarrah built-in methods" { page = ref_jarrah_methods }
-      chapter "The Value type"           { page = ref_value }
-      chapter "log module"               { page = ref_mod_log }
-      chapter "fs module"                { page = ref_mod_fs }
-      chapter "path module"              { page = ref_mod_path }
-      chapter "shell module"             { page = ref_mod_shell }
-      chapter "http module"              { page = ref_mod_http }
-      chapter "hash module"              { page = ref_mod_hash }
-      chapter "encoding module"          { page = ref_mod_encoding }
-      chapter "version module"           { page = ref_mod_version }
-      chapter "archive module"           { page = ref_mod_archive }
-      chapter "env module"               { page = ref_mod_env }
-      chapter "sys module"               { page = ref_mod_sys }
-      chapter "data module"              { page = ref_mod_data }
-      chapter "template module"          { page = ref_mod_template }
-      chapter "time module"              { page = ref_mod_time }
-      chapter "json module"              { page = ref_mod_json }
-      chapter "toml module"              { page = ref_mod_toml }
-      chapter "xml module"               { page = ref_mod_xml }
-      chapter "regex module"             { page = ref_mod_regex }
-      chapter "registry module (Windows)" { page = ref_mod_registry }
-      chapter "acl module (Windows)"     { page = ref_mod_acl }
-      chapter "service module (Windows)" { page = ref_mod_service }
-      chapter "com module (Windows)"     { page = ref_mod_com }
-      chapter "testlab module"           { page = ref_mod_testlab }
+    item "Reference" {
+      item "playbook.wcl"             { page = ref_playbook }
+      item "package.wcl"              { page = ref_package }
+      item "Script entry points"      { page = ref_scripts }
+      item "The test block"           { page = ref_test_block }
+      item "Jarrah prelude"          { page = ref_jarrah_prelude }
+      item "Jarrah built-in methods" { page = ref_jarrah_methods }
+      item "The Value type"           { page = ref_value }
+      item "log module"               { page = ref_mod_log }
+      item "fs module"                { page = ref_mod_fs }
+      item "path module"              { page = ref_mod_path }
+      item "shell module"             { page = ref_mod_shell }
+      item "http module"              { page = ref_mod_http }
+      item "hash module"              { page = ref_mod_hash }
+      item "encoding module"          { page = ref_mod_encoding }
+      item "version module"           { page = ref_mod_version }
+      item "archive module"           { page = ref_mod_archive }
+      item "env module"               { page = ref_mod_env }
+      item "sys module"               { page = ref_mod_sys }
+      item "data module"              { page = ref_mod_data }
+      item "template module"          { page = ref_mod_template }
+      item "time module"              { page = ref_mod_time }
+      item "json module"              { page = ref_mod_json }
+      item "toml module"              { page = ref_mod_toml }
+      item "xml module"               { page = ref_mod_xml }
+      item "regex module"             { page = ref_mod_regex }
+      item "registry module (Windows)" { page = ref_mod_registry }
+      item "acl module (Windows)"     { page = ref_mod_acl }
+      item "service module (Windows)" { page = ref_mod_service }
+      item "com module (Windows)"     { page = ref_mod_com }
+      item "testlab module"           { page = ref_mod_testlab }
     }
 
-    chapter "Commands" {
-      chapter "config-weave"          { page = cmd_root }
-      chapter "config-weave apply"    { page = cmd_apply }
-      chapter "config-weave check"    { page = cmd_check }
-      chapter "config-weave docs"     { page = cmd_docs }
-      chapter "config-weave init"     { page = cmd_init }
-      chapter "config-weave list"     { page = cmd_list }
-      chapter "config-weave pkg"      { page = cmd_pkg }
-      chapter "config-weave secrets"  { page = cmd_secrets }
-      chapter "config-weave test"     { page = cmd_test }
-      chapter "config-weave validate" { page = cmd_validate }
-      chapter "config-weave version"  { page = cmd_version }
-      chapter "config-weave jrhi" { page = cmd_jrhi }
+    item "Commands" {
+      item "config-weave"          { page = cmd_root }
+      item "config-weave apply"    { page = cmd_apply }
+      item "config-weave check"    { page = cmd_check }
+      item "config-weave docs"     { page = cmd_docs }
+      item "config-weave init"     { page = cmd_init }
+      item "config-weave list"     { page = cmd_list }
+      item "config-weave pkg"      { page = cmd_pkg }
+      item "config-weave secrets"  { page = cmd_secrets }
+      item "config-weave test"     { page = cmd_test }
+      item "config-weave validate" { page = cmd_validate }
+      item "config-weave version"  { page = cmd_version }
+      item "config-weave jrhi" { page = cmd_jrhi }
     }
 
-    chapter "Appendices" {
-      chapter "Troubleshooting"         { page = apx_troubleshooting }
-      chapter "What scripts cannot use" { page = apx_not_registered }
-      chapter "Glossary"                { page = apx_glossary }
+    item "Appendices" {
+      item "Troubleshooting"         { page = apx_troubleshooting }
+      item "What scripts cannot use" { page = apx_not_registered }
+      item "Glossary"                { page = apx_glossary }
     }
   }
 }
