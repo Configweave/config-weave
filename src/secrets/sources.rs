@@ -17,8 +17,8 @@ use wcl_lang::{Document, Environment};
 
 use crate::diag::{Diag, wcl_span};
 
-use super::{mask, rewrite};
 use super::scan::{self, SecretCall};
+use super::{mask, rewrite};
 
 /// One WCL file and the `secret()` calls in it.
 pub struct SourceFile {

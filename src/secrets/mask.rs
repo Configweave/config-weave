@@ -538,9 +538,15 @@ mod tests {
             ("a = secret(\"hun\")ter2\")", "a = secret(\"***\")***"),
             ("a = secret(\"hun\")!ter2\")", "a = secret(\"***\")***"),
             ("a = secret(hunter2\nb = 1", "a = secret(***\nb = 1"),
-            ("a = secret(\n  hun\n  ter2\n)\nb", "a = secret(\n  ***\n***\n***\nb"),
+            (
+                "a = secret(\n  hun\n  ter2\n)\nb",
+                "a = secret(\n  ***\n***\n***\nb",
+            ),
             ("a = secret('hun\nter2')\nb", "a = secret('***\n***')\nb"),
-            ("a = secret(\"hun\nter2\")\nb", "a = secret(\"***\n***\")\nb"),
+            (
+                "a = secret(\"hun\nter2\")\nb",
+                "a = secret(\"***\n***\")\nb",
+            ),
             ("a = secret(\u{e9}\u{e9}) \u{e9}", "a = secret(***"),
             ("a = secret('CWENC1.a.b.c')", "a = secret('***')"),
         ] {
@@ -561,10 +567,7 @@ mod tests {
             ("a = secret\n  \"hunter2\"", "a = secret\n  \"***\""),
             ("a = secret hunter2 b", "a = secret ***"),
             ("a = secret{hunter2}", "a = secret***"),
-            (
-                "a = secret <<X\nhunter2\nX\nb",
-                "a = secret <<X\n***\nX\nb",
-            ),
+            ("a = secret <<X\nhunter2\nX\nb", "a = secret <<X\n***\nX\nb"),
         ] {
             assert_eq!(masked(source), want, "{source}");
         }

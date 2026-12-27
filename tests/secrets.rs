@@ -281,10 +281,13 @@ fn an_error_for_a_wrongly_written_secret_does_not_quote_the_value() {
         ("secret(hunter2x y)", "found identifier '***'"),
         ("secret \"hunter2x\"", "expected"),
         ("secret 'hunter2x'", "unexpected character"),
-        ("secret hunter2x", "expected"),
+        ("secret hunter2x", "unknown name 'secret'"),
         ("secret(\"hunter2x)", "newline in string literal"),
         ("\"secret(\" other = secret(\"hunter2x\")", "encrypted yet"),
-        ("\"secret(\" other = secret('hunter2x')", "unexpected character"),
+        (
+            "\"secret(\" other = secret('hunter2x')",
+            "unexpected character",
+        ),
     ] {
         let dir = fixture(&format!("    db_password = {call}"));
         for args in [&["validate", "."][..], &["validate", ".", "--json"][..]] {
