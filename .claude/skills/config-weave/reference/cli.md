@@ -14,7 +14,7 @@ Commands:
   validate  Full validation pipeline, no execution
   test      Run package convergence tests in disposable instances
   docs      Generate wdoc documentation (default outdir: <dir>/docs/)
-  wscripti  Emit .wscripti interface files for the host API plus a starter wscript.toml
+  jrhi  Emit .jrhi interface files for the host API plus a starter jarrah.toml
   init      Scaffold a skeleton playbook
   pkg       Manage packages installed from git package repositories (recorded in pkgs/repo.wcl)
   secrets   Encrypt, decrypt or re-key the `secret("…")` values in playbook.wcl and the files it imports
@@ -158,7 +158,7 @@ The stages run in order and all findings are reported together.
 2. Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names and play names are unique, and so are the names of containers with the same parent; every script file exists; every `secret()` call in the playbook and the files it imports is encrypted, and none sits in a field that is read before the password is known.
 3. Schema validation: each step's `properties` and each gatherer invocation's `params` are checked against the declared `param` schema. Unknown key, missing required key, or coarse type mismatch is an error.
 4. Build the step DAG for every play, expanding composites; reject cycles and unknown `requires` targets.
-5. Compile every wscript script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The type checker enforces entry-point signatures and catches misuse of a host module.
+5. Compile every Jarrah script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The type checker enforces entry-point signatures and catches misuse of a host module.
 
 ## test
 
@@ -229,28 +229,28 @@ config-weave docs ./config-weave-pkgs ./site --pkg-only --serve --addr 0.0.0.0:9
 
 Exit: 0 when the site rendered (and, with `--serve`, once the server stopped). 2 when the playbook did not validate, the output directory could not be created, or `wcl` could not be run.
 
-## wscripti
+## jrhi
 
-Writes `weave.wscripti`, the wscript interface file describing the whole host API compiled into this binary, plus a starter `wscript.toml` pointing at it. With both next to your scripts, `wscript check` and the wscript LSP type-check against the exact surface config-weave provides.
+Writes `weave.jrhi`, the Jarrah interface file describing the whole host API compiled into this binary, plus a starter `jarrah.toml` pointing at it. With both next to your scripts, `jarrah check` and the Jarrah LSP type-check against the exact surface config-weave provides.
 
 ```console
-config-weave wscripti [OPTIONS] [OUTDIR]
+config-weave jrhi [OPTIONS] [OUTDIR]
 ```
 
 | Argument | Meaning |
 |---|---|
 | `OUTDIR` | Optional. Defaults to the current directory. Created when missing. |
 
-No option affects the output. `weave.wscripti` is always overwritten; an existing `wscript.toml` is left untouched. Regenerate after upgrading config-weave.
+No option affects the output. `weave.jrhi` is always overwritten; an existing `jarrah.toml` is left untouched. Regenerate after upgrading config-weave.
 
 ```toml
-# wscript.toml (as written)
-interfaces = ["weave.wscripti"]
+# jarrah.toml (as written)
+interfaces = ["weave.jrhi"]
 ```
 
 ```console
-config-weave wscripti ./my-playbook/pkgs/core/resources
-wrote ./my-playbook/pkgs/core/resources/weave.wscripti and wscript.toml
+config-weave jrhi ./my-playbook/pkgs/core/resources
+wrote ./my-playbook/pkgs/core/resources/weave.jrhi and jarrah.toml
 ```
 
 Exit: 0 when both files were written. 2 when the directory or a file could not be written.
@@ -273,9 +273,9 @@ No option changes what is written.
 |---|---|
 | `playbook.wcl` | One play that uses the example package; the `greeting` step plus a `greeting_pair` composite. |
 | `pkgs/example/package.wcl` | Declares the `file_present` resource, the `os_info` gatherer and a test. |
-| `pkgs/example/resources/file_present.ws` | Resource script with `check` and `apply`. |
-| `pkgs/example/gatherers/os_info.ws` | Gatherer script with `gather`. |
-| `pkgs/example/tests/greeting_verify.ws` | Verify script for the package's test. |
+| `pkgs/example/resources/file_present.jrh` | Resource script with `check` and `apply`. |
+| `pkgs/example/gatherers/os_info.jrh` | Gatherer script with `gather`. |
+| `pkgs/example/tests/greeting_verify.jrh` | Verify script for the package's test. |
 | `lib/README.md`, `pkgs/example/lib/README.md` | Placeholders for the playbook-level and package-level `lib/` import roots. |
 | `.gitignore` | Ignores `.repo-cache/`. |
 
@@ -444,7 +444,7 @@ Error beats reboot: when both occur in one run the code is 1. `version` always e
 
 ## Environment variables
 
-This is the whole set the source reads (`CONFIG_WEAVE_STATE_DIR` is read by the built-in script `src/builtin/execute_once.ws`).
+This is the whole set the source reads (`CONFIG_WEAVE_STATE_DIR` is read by the built-in script `src/builtin/execute_once.jrh`).
 
 | Variable | Read by | Meaning |
 |---|---|---|
@@ -460,7 +460,7 @@ This is the whole set the source reads (`CONFIG_WEAVE_STATE_DIR` is read by the 
 
 | Symptom | Cause | Fix |
 |---|---|---|
-| `validate`/`check`/`apply`/`test` stops with a diagnostic inside a `.ws` file: unknown module, unknown function, type mismatch, unresolvable import | Stage 5 compiles every script against the closed host API before anything runs. Imports resolve as a host module first, then a `.ws` file in the importing file's directory, the package's `lib/`, then the playbook's `lib/`. | Correct the module or function name. Run `config-weave wscripti` and point the editor's wscript checker at it. For an import, confirm the `.ws` extension and that the file sits in a searched directory. |
+| `validate`/`check`/`apply`/`test` stops with a diagnostic inside a `.jrh` file: unknown module, unknown function, type mismatch, unresolvable import | Stage 5 compiles every script against the closed host API before anything runs. Imports resolve as a host module first, then a `.jrh` file in the importing file's directory, the package's `lib/`, then the playbook's `lib/`. | Correct the module or function name. Run `config-weave jrhi` and point the editor's Jarrah checker at it. For an import, confirm the `.jrh` extension and that the file sits in a searched directory. |
 | `script does not satisfy the 'check' contract` (or `apply`, `gather`, `ready`, `verify`), or `scenario script does not satisfy the 'run(lab: Lab) -> bool' contract` | The script compiled but does not export the named function with one of the two accepted signatures. Only the entry file's functions count; a helper's do not. | Match the entry-point signature exactly, including the `Value` parameter type and the return type. Use the `Result[…, string]` form only when the body uses `?`. |
 | A step or gather diagnostic: property unknown, required one missing, wrong type, symbol must use a colon, duration must be a unit literal | `properties` and `params` are validated against the `param` declarations. A `symbol` is only accepted as `:name` (and must be one of the enumerated symbols when listed). A `duration` is only accepted as a bare unit literal such as `30min`. | Look up the parameter table in the package's `package.wcl` and correct the spelling or form. |
 | `url = url` (or a composite body's `properties { path = path }`) fails with a self-reference or cycle | A property or parameter field shadows an outer variable of the same name inside its block, so the field refers to itself. | Rename the variable (`tool_url`). Inside a composite body read arguments as `args.path`, which never collides. |
@@ -470,8 +470,8 @@ This is the whole set the source reads (`CONFIG_WEAVE_STATE_DIR` is read by the 
 | `steps may only tighten` | A step declared a looser concurrency class than its resource (for example `parallel` on an `exclusive` resource). | Remove the step's `concurrency` or choose a class at least as strict as the resource's. |
 | `apply claimed success but the re-check disagrees` (or `re-check failed:` plus an error); play halts | `apply` returned Success but the immediate re-check did not return AlreadyConfigured, or the second `check` itself errored. | Make `check` and `apply` agree on the same definition of converged (compare content, not existence; wait for service state to settle). Run `config-weave test` to catch it in a clean instance. |
 | A test passes run 2 but fails run 3: expected `already_configured`, got `configured` | The resource converges within one process but not across processes. Run 3 is a fresh `config-weave apply`, so in-memory state is gone. | Make `check` read state from the host every time. Anything `apply` records must live on disk, in the registry, or in the configured system. |
-| A step reports `error` with a wscript stack trace (index out of bounds, division by zero, `unwrap()` on `None`, invalid regex) | A VM fault. Faults in `check` or `apply` map to `error`. An invalid regex pattern is a fault, not an `Err`, so `?` cannot catch it. | Use `xs.get(i)`, `m.get(k)` and `match` instead of the faulting forms. Build regexes from tested literals. |
-| A script grows without bound over a long apply | wscript memory is pure reference counting with no cycle collector; mutually referencing values are never freed. | Break the cycle with `weak(x)` on one side and `w.upgrade()` (returns an `Option`) where it is read. |
+| A step reports `error` with a Jarrah stack trace (index out of bounds, division by zero, `unwrap()` on `None`, invalid regex) | A VM fault. Faults in `check` or `apply` map to `error`. An invalid regex pattern is a fault, not an `Err`, so `?` cannot catch it. | Use `xs.get(i)`, `m.get(k)` and `match` instead of the faulting forms. Build regexes from tested literals. |
+| A script grows without bound over a long apply | Jarrah memory is pure reference counting with no cycle collector; mutually referencing values are never freed. | Break the cycle with `weak(x)` on one side and `w.upgrade()` (returns an `Option`) where it is read. |
 | A `registry`, `acl`, `service` or `com` call validates, then errors at run time on Linux | Every host module is registered on every platform so playbooks validate identically everywhere. Calling a foreign-platform function at run time returns an error. | Guard the step with a gatherer-fed `condition = os.family == "windows"`, or branch in the script on `sys::family()`. |
 | `this secret has not been encrypted yet`, hint `run config-weave secrets encrypt to encrypt it in place` | A `secret("…")` in `playbook.wcl`, or in a file it imports, still holds plaintext. Validation scans for calls without a `CWENC1` blob and needs no password. | Run `config-weave secrets encrypt` with the password from `$CONFIG_WEAVE_PASSWORD`, `--password-stdin` or `--password-file`. |
 | `this secret() is read before the secrets are unlocked` | The `secret()` sits in a field read before the password is known: a label, a `description`, a field that shapes the plan such as `requires`, or the `default` of an `arg` or `param`. | Move it to a `vars` entry, a step's `properties`, a gather's `params` or a `condition`. For a composite, pass it as a property of the invoking step. |

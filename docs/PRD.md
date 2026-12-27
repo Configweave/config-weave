@@ -1,7 +1,7 @@
 # PRD: Config Weave — single-binary configuration management
 
 **Status:** Draft v1 for implementation
-**Depends on:** WCL (configuration language), wscript (embedded scripting language — assumed complete per its own PRD before this project begins), wdoc (documentation generation)
+**Depends on:** WCL (configuration language), Jarrah (embedded scripting language — assumed complete per its own PRD before this project begins), wdoc (documentation generation)
 **Targets:** `x86_64-unknown-linux-musl`, `x86_64-pc-windows-gnu` — both cross-built from Linux
 
 ---
@@ -13,15 +13,15 @@ Config Weave is a configuration management tool that compiles to a single static
 Division of labour between the three languages:
 
 - **WCL** is the *encoding format* for playbooks: plays, steps, variables, conditions, gatherer invocations, and resource/gatherer declarations. WCL never executes against the system.
-- **wscript** is the *implementation language* for gatherers and resources: the scripts that actually inspect and mutate the machine, via a host API registered by Config Weave.
-- **Config Weave (Rust)** is the mediator. WCL and wscript never interact directly. The engine evaluates WCL to plain data, marshals it into wscript's dynamic `Value` type, executes scripts, and routes results back.
+- **Jarrah** is the *implementation language* for gatherers and resources: the scripts that actually inspect and mutate the machine, via a host API registered by Config Weave.
+- **Config Weave (Rust)** is the mediator. WCL and Jarrah never interact directly. The engine evaluates WCL to plain data, marshals it into Jarrah's dynamic `Value` type, executes scripts, and routes results back.
 
 ### Key properties
 
-1. **Everything validates before anything runs.** WCL parses, all step/gatherer parameters schema-check, and every wscript script in the playbook compiles and type-checks against the host API *before* the first script executes. A typo in step 40's apply script fails the run at second zero.
+1. **Everything validates before anything runs.** WCL parses, all step/gatherer parameters schema-check, and every Jarrah script in the playbook compiles and type-checks against the host API *before* the first script executes. A typo in step 40's apply script fails the run at second zero.
 2. **Check is the dry run.** The check/apply split is the entire safety model. `check` never mutates; `apply` is check → apply → re-check per step.
 3. **DAG-parallel execution** with resource-declared concurrency classes (parallel / exclusive / global).
-4. **First-class authoring experience.** The binary emits `.wscripti` interface files for its host API, so playbook authors get wscript LSP diagnostics, hover, and completions against the real Config Weave API.
+4. **First-class authoring experience.** The binary emits `.jrhi` interface files for its host API, so playbook authors get Jarrah LSP diagnostics, hover, and completions against the real Config Weave API.
 5. **Self-documenting.** `config-weave docs` renders the playbook to a wdoc site, including per-resource parameter tables and the play DAG.
 
 ### Non-goals (v1)
@@ -50,22 +50,22 @@ Division of labour between the three languages:
 ```
 my-playbook/
   playbook.wcl              # Plays, variables, gatherer invocations
-  lib/                      # Playbook-level shared wscript code (importable)
-    util.ws
+  lib/                      # Playbook-level shared Jarrah code (importable)
+    util.jrh
   pkgs/
     <package-name>/
       package.wcl           # Gatherer + Resource declarations (schemas, concurrency)
-      lib/                  # Package-level shared wscript code
-        helpers.ws
+      lib/                  # Package-level shared Jarrah code
+        helpers.jrh
       resources/
-        <resource-name>.ws         # exports check() and apply()
+        <resource-name>.jrh         # exports check() and apply()
       gatherers/
-        <gatherer-name>.ws         # exports gather()
+        <gatherer-name>.jrh         # exports gather()
 ```
 
 - All paths in a `package.wcl` are relative to the package folder.
 - `playbook.wcl` references packages by folder name under `pkgs/` and resources/gatherers as `package.name`.
-- One `.ws` file per resource containing **both** `check` and `apply` (replacing the old two-file convention). One file per gatherer.
+- One `.jrh` file per resource containing **both** `check` and `apply` (replacing the old two-file convention). One file per gatherer.
 - `description` fields are **mandatory** on every meaningful schema element — playbook, play, step, container, resource, gatherer, and every declared parameter. Enforced by `validate` and consumed by `docs`.
 
 ---
@@ -146,7 +146,7 @@ package "runtime" {
 
     gatherer "installed_versions" {
         description = "Enumerate installed runtime versions"
-        script = "gatherers/installed_versions.ws"
+        script = "gatherers/installed_versions.jrh"
         params schema {
             # WCL schema declaring this gatherer's parameters.
             channel: string { description = "Release channel to enumerate" }
@@ -155,7 +155,7 @@ package "runtime" {
 
     resource "dotnet" {
         description = "Manage a .NET runtime installation"
-        script = "resources/dotnet.ws"
+        script = "resources/dotnet.jrh"
         concurrency = "exclusive"     # parallel | exclusive | global
         params schema {
             version: string {
@@ -185,43 +185,43 @@ A step may *tighten* its resource's class (e.g. force `global` on one step of a 
 
 ---
 
-## 6. The WCL ↔ engine ↔ wscript boundary
+## 6. The WCL ↔ engine ↔ Jarrah boundary
 
-WCL and wscript never see each other. The engine:
+WCL and Jarrah never see each other. The engine:
 
 1. Evaluates WCL expressions (conditions, properties, gatherer params) to plain data.
-2. Marshals plain data into wscript's dynamic `Value` type — the one dynamically-typed escape hatch wscript provides, designed for exactly this host-data case.
+2. Marshals plain data into Jarrah's dynamic `Value` type — the one dynamically-typed escape hatch Jarrah provides, designed for exactly this host-data case.
 3. Calls the script's exported entry point.
 4. Marshals the return back to plain data (gatherers) or maps the typed result enum to a step status (resources).
 
 ### Script contracts
 
 ```
-# resources/<name>.ws
+# resources/<name>.jrh
 fn check(params: Value) -> CheckResult     # AlreadyConfigured | NotConfigured | RebootRequired
 fn apply(params: Value) -> ApplyResult     # Success | RebootRequired
 
-# gatherers/<name>.ws
+# gatherers/<name>.jrh
 fn gather(params: Value) -> Value
 ```
 
-- `CheckResult` and `ApplyResult` are **host-registered enums**. The wscript type checker enforces the contract: a resource script that doesn't export a correctly-typed `check` and `apply` fails compilation at validate time.
-- **Errors are not enum variants.** Scripts use wscript's normal `Result`/`?` machinery; an error propagated out of (or panicking) a script maps to the step's **Error** status with the message attached. The enums describe *state*, errors describe *failure*.
+- `CheckResult` and `ApplyResult` are **host-registered enums**. The Jarrah type checker enforces the contract: a resource script that doesn't export a correctly-typed `check` and `apply` fails compilation at validate time.
+- **Errors are not enum variants.** Scripts use Jarrah's normal `Result`/`?` machinery; an error propagated out of (or panicking) a script maps to the step's **Error** status with the message attached. The enums describe *state*, errors describe *failure*.
 - A gatherer's returned `Value` is converted to WCL data and bound to the invocation's variable name in the playbook scope.
 
 ### Shared code
 
-- `lib/` at the **package** level and at the **playbook** level hold importable wscript files for shared helpers.
-- Config Weave configures wscript's module resolution so these folders are importable from resource and gatherer scripts (package `lib/` visible to that package; playbook `lib/` visible to all packages).
-- **⚠ Binding note — import semantics.** The path mapping (e.g. `import lib::helpers`) must match whatever import mechanism wscript actually shipped. This PRD specifies the *resolution roots* Config Weave provides; the import syntax binds to the wscript spec.
+- `lib/` at the **package** level and at the **playbook** level hold importable Jarrah files for shared helpers.
+- Config Weave configures Jarrah's module resolution so these folders are importable from resource and gatherer scripts (package `lib/` visible to that package; playbook `lib/` visible to all packages).
+- **⚠ Binding note — import semantics.** The path mapping (e.g. `import lib::helpers`) must match whatever import mechanism Jarrah actually shipped. This PRD specifies the *resolution roots* Config Weave provides; the import syntax binds to the Jarrah spec.
 
 ---
 
 ## 7. Host API
 
-All modules registered by Config Weave into the wscript `Context`. Conventions: snake_case `module::function`; fallible operations return `Result` so `?` works everywhere; paths are plain strings; everything is sync (wscript v1 is sync).
+All modules registered by Config Weave into the Jarrah `Context`. Conventions: snake_case `module::function`; fallible operations return `Result` so `?` works everywhere; paths are plain strings; everything is sync (Jarrah v1 is sync).
 
-**Platform availability rule:** *every* module is registered on *every* platform, so compilation, validation, and `.wscripti` emission are identical everywhere — a Linux box can validate a playbook containing Windows resources. Calling a foreign-platform function at **runtime** returns an error. In practice it never happens, because steps carry WCL platform conditions fed by gatherers.
+**Platform availability rule:** *every* module is registered on *every* platform, so compilation, validation, and `.jrhi` emission are identical everywhere — a Linux box can validate a playbook containing Windows resources. Calling a foreign-platform function at **runtime** returns an error. In practice it never happens, because steps carry WCL platform conditions fed by gatherers.
 
 ### Cross-platform modules
 
@@ -235,9 +235,9 @@ All modules registered by Config Weave into the wscript `Context`. Conventions: 
 | `hash` | `sha256`, `sha512`, `md5` over strings and files. `download` + `hash::sha256_file` + compare is the canonical verified-fetch pattern. |
 | `archive` | Extract zip and tar.gz to a directory. Bootstrapping must not depend on `tar`/`unzip` existing. |
 | `env` | get/set process env vars, PATH-style list helpers, hostname, current user, home dir, `is_elevated()` (root/admin). |
-| `sys` | OS name/version/family, architecture, CPU count, total/available memory. Gatherer fodder; gatherers are ordinary wscript scripts with no special powers. |
-| `data` | Parse/serialize JSON, TOML, INI ↔ `Value`. **Note:** check overlap with wscript-std before implementing — re-export rather than duplicate where wscript-std already covers it. |
-| `time` | `now_unix`, `now_millis` (wall clock), `instant`/`elapsed` (monotonic), `sleep`, `format_iso`. Re-exported from wscript-std. Registering it grants scripts clock access and the ability to block their thread; the motivating case is a resource that converges on an *age* — a package cache refreshed within the last N minutes — which needs "now" to compare a stamp file's mtime against. |
+| `sys` | OS name/version/family, architecture, CPU count, total/available memory. Gatherer fodder; gatherers are ordinary Jarrah scripts with no special powers. |
+| `data` | Parse/serialize JSON, TOML, INI ↔ `Value`. **Note:** check overlap with jarrah-std before implementing — re-export rather than duplicate where jarrah-std already covers it. |
+| `time` | `now_unix`, `now_millis` (wall clock), `instant`/`elapsed` (monotonic), `sleep`, `format_iso`. Re-exported from jarrah-std. Registering it grants scripts clock access and the ability to block their thread; the motivating case is a resource that converges on an *age* — a package cache refreshed within the last N minutes — which needs "now" to compare a stamp file's mtime against. |
 
 ### Windows-only modules
 
@@ -249,7 +249,7 @@ All modules registered by Config Weave into the wscript `Context`. Conventions: 
 
 ### COM design (late binding only)
 
-The constraint: wscript is statically typed; COM interfaces aren't known at script compile time. Resolution: everything goes through `IDispatch::Invoke` — the same path VBScript/JScript/PowerShell use.
+The constraint: Jarrah is statically typed; COM interfaces aren't known at script compile time. Resolution: everything goes through `IDispatch::Invoke` — the same path VBScript/JScript/PowerShell use.
 
 ```
 com::create("WScript.Shell")                       -> ComObject
@@ -260,7 +260,7 @@ obj.call("MethodName", args...)                    -> Value
 com::wmi_query("SELECT * FROM Win32_Service")      -> Value       # sugar over the SWbemLocator dance
 ```
 
-- `ComObject` is a registered host type whose methods are statically typed *as taking and returning `Value`*. The wscript compiler is satisfied; dispatch stays dynamic. Type errors against a specific COM interface are **runtime** errors — inherent to late binding, accepted.
+- `ComObject` is a registered host type whose methods are statically typed *as taking and returning `Value`*. The Jarrah compiler is satisfied; dispatch stays dynamic. Type errors against a specific COM interface are **runtime** errors — inherent to late binding, accepted.
 - Marshalling `Value` ↔ VARIANT: strings, ints, doubles, bools, null, arrays (SAFEARRAY), and nested `ComObject` for VT_DISPATCH returns (WMI queries return collections of objects — this case is mandatory).
 - Implementation via the `windows` crate.
 - The engine calls `CoInitializeEx` (STA) on **each worker thread** before any script runs on it, and uninitializes at teardown. Scripts never think about apartments.
@@ -276,7 +276,7 @@ com::wmi_query("SELECT * FROM Win32_Service")      -> Value       # sugar over t
 2. Structural checks: referenced packages/resources/gatherers exist; mandatory `description` fields present; gatherer invocation names and play names unique, and container names unique within their parent; script files exist.
 3. **Schema validation:** every step's `properties` and every gatherer invocation's `params` validate against the declared WCL schema — unknown key → error, missing required → error, coarse type mismatch → error.
 4. Build the step DAG per play; reject cycles.
-5. **Compile every wscript script** in the playbook (resources, gatherers, lib files) against the full host `Context`. Wscript's type checker enforces entry-point signatures and catches any misuse of the host API. Any compile/type error → exit 2 with wscript's diagnostics.
+5. **Compile every Jarrah script** in the playbook (resources, gatherers, lib files) against the full host `Context`. Jarrah's type checker enforces entry-point signatures and catches any misuse of the host API. Any compile/type error → exit 2 with Jarrah's diagnostics.
 
 6. **Unknown names, in `config-weave validate` only.** A name that nothing binds, in a variable, a gather param, a condition, a property or a composite body, is an error. Gathered values are not known here, so a name counts as known when a `gather`, a `vars` entry or a command-line override declares it. A `check` or `apply` does not run this stage: it reads the names of its own play with the real values (§9).
 
@@ -342,11 +342,11 @@ Commands:
   list      <playbook-dir>           List all plays defined in the playbook
   validate  <playbook-dir>           Full validation pipeline (§8), no execution
   docs      <playbook-dir> [outdir]  Generate wdoc documentation (default: <dir>/docs/)
-  wscripti     [outdir]                 Emit .wscripti interface files for the host API
-                                     plus a starter wscript.toml (default: cwd)
+  jrhi     [outdir]                 Emit .jrhi interface files for the host API
+                                     plus a starter jarrah.toml (default: cwd)
   init      <dir>                    Scaffold a skeleton playbook: playbook.wcl,
                                      pkgs/ with an example package + resource +
-                                     gatherer, lib/, .wscripti files, wscript.toml
+                                     gatherer, lib/, .jrhi files, jarrah.toml
   version                            Print version information
 
 Options:
@@ -394,8 +394,8 @@ Walks the playbook model, emits wdoc source, invokes the wdoc toolchain to rende
 
 ## 13. Authoring experience
 
-- `config-weave wscripti` dumps the complete host API (all modules, both platforms, `CheckResult`/`ApplyResult`, `ComObject`, `CmdOutput`, …) as `.wscripti` interface files via wscript's `Context::write_interface`, plus a starter `wscript.toml` referencing them. The wscript LSP and `wscript check` then give playbook authors diagnostics, hover, and completions against the real API.
-- `config-weave init` scaffolds a working skeleton (one example package with a resource and a gatherer, lib folders, `.wscripti` files, `wscript.toml`) so the new-playbook path is `init` → edit → `validate` → `check`.
+- `config-weave jrhi` dumps the complete host API (all modules, both platforms, `CheckResult`/`ApplyResult`, `ComObject`, `CmdOutput`, …) as `.jrhi` interface files via Jarrah's `Context::write_interface`, plus a starter `jarrah.toml` referencing them. The Jarrah LSP and `jarrah check` then give playbook authors diagnostics, hover, and completions against the real API.
+- `config-weave init` scaffolds a working skeleton (one example package with a resource and a gatherer, lib folders, `.jrhi` files, `jarrah.toml`) so the new-playbook path is `init` → edit → `validate` → `check`.
 
 ---
 
@@ -405,16 +405,16 @@ Walks the playbook model, emits wdoc source, invokes the wdoc toolchain to rende
 config-weave/            # binary crate: CLI, output/reporting, orchestration
   ├─ model/              # playbook/package data model, WCL loading + schema validation
   ├─ engine/             # gatherer phase, DAG scheduler, worker pool, step lifecycle
-  ├─ hostapi/            # all wscript host modules; per-platform impls behind cfg,
+  ├─ hostapi/            # all Jarrah host modules; per-platform impls behind cfg,
   │                      #   stub-with-runtime-error for foreign platform
   ├─ comdispatch/        # (windows) IDispatch invoke, VARIANT<->Value marshalling
   ├─ docsgen/            # wdoc emission
-  └─ wscripti/              # interface dump + init scaffolding
+  └─ scaffold              # interface dump + init scaffolding
 ```
 
-Key crates: `wcl`, `wscript` (+ `wscript-std` where re-exported), `wdoc`, `petgraph` (DAG), `clap` (CLI), `tracing`/`tracing-subscriber`/`tracing-appender` (logging), `windows` (COM/registry/SCM), plus HTTP, hashing, and archive crates chosen for musl-static compatibility (pure-Rust TLS — rustls — to keep the static build clean).
+Key crates: `wcl`, `jarrah` (+ `jarrah-std` where re-exported), `wdoc`, `petgraph` (DAG), `clap` (CLI), `tracing`/`tracing-subscriber`/`tracing-appender` (logging), `windows` (COM/registry/SCM), plus HTTP, hashing, and archive crates chosen for musl-static compatibility (pure-Rust TLS — rustls — to keep the static build clean).
 
-Threading model: worker pool of OS threads; **one wscript VM per worker** (wscript is one-VM-per-thread by design); `CoInitializeEx` per worker on Windows. The scheduler thread owns the DAG and dispatches ready steps to workers subject to concurrency classes.
+Threading model: worker pool of OS threads; **one Jarrah VM per worker** (Jarrah is one-VM-per-thread by design); `CoInitializeEx` per worker on Windows. The scheduler thread owns the DAG and dispatches ready steps to workers subject to concurrency classes.
 
 ---
 
@@ -422,13 +422,13 @@ Threading model: worker pool of OS threads; **one wscript VM per worker** (wscri
 
 Each lands with tests and an example playbook exercising the new surface.
 
-1. **M1 — Skeleton & validation.** WCL model loading, schema validation, DAG construction, wscript compilation of all scripts against a minimal host context (`log`, `fs`, `path`). `validate` and `list` work end to end. **Includes the windows-rs gnu-target verification spike (§2).** *Gate: a sample playbook validates; an introduced typo in a script or property fails validation with a good diagnostic.*
+1. **M1 — Skeleton & validation.** WCL model loading, schema validation, DAG construction, Jarrah compilation of all scripts against a minimal host context (`log`, `fs`, `path`). `validate` and `list` work end to end. **Includes the windows-rs gnu-target verification spike (§2).** *Gate: a sample playbook validates; an introduced typo in a script or property fails validation with a good diagnostic.*
 2. **M2 — Sequential execution.** Gatherer phase (concurrent, deduplicated), variable resolution, sequential step execution with the full check/apply/re-check lifecycle and all six statuses, plain-mode output, exit codes. *Gate: a real playbook converges a Linux test VM.*
 3. **M3 — Full host API, Linux.** `shell` (+ `bash`), `http`, `hash`, `archive`, `env`, `sys`, `data`; stdout redirection into `log`. *Gate: a bootstrap playbook downloads, verifies, extracts, and installs something real.*
 4. **M4 — Windows.** `registry`, `service`, `com` (+ `wmi_query`), `shell::powershell`, per-worker COM init, gnu-target static build via cross. *Gate: a playbook configures a Windows test VM using registry + WMI + an MSI install.*
 5. **M5 — Parallel scheduler.** Worker pool, concurrency classes, `--jobs`, play-level `parallel = false`, drain-on-halt, deterministic reporting. *Gate: a playbook with declared exclusive/global resources runs correctly under `--jobs 8` with stable output.*
 6. **M6 — Output & logging.** Rich TTY mode, `--json`, NDJSON file logging with step context. *Gate: JSON output is schema-stable and consumed by a test harness.*
-7. **M7 — Authoring & docs.** `wscripti`, `init`, `docs` with DAG diagrams and parameter tables. *Gate: `init` → edit in an LSP-enabled editor with live completions → `validate` → `docs` produces a browsable site.*
+7. **M7 — Authoring & docs.** `jrhi`, `init`, `docs` with DAG diagrams and parameter tables. *Gate: `init` → edit in an LSP-enabled editor with live completions → `validate` → `docs` produces a browsable site.*
 
 ---
 
@@ -438,8 +438,8 @@ Each lands with tests and an example playbook exercising the new surface.
 |---|---|---|
 | windows-rs coverage on `x86_64-pc-windows-gnu` | COM/SCM/registry APIs unavailable on gnu target | M1 spike; fallback to MSVC target + native Windows CI build (§2) |
 | WCL schema syntax in this PRD is illustrative | Spec drift between PRD sketch and real WCL schema feature | Implementer binds to the WCL spec; §8 behaviour is the contract |
-| ~~wscript import semantics for `lib/` folders~~ **RESOLVED 2026-07-28** | PRD assumes script-to-script imports exist in shipped wscript | wscript shipped them; `lib/` folders are resolution roots via a `.ws`-aware `SourceResolver` (see docs/notes.md) |
-| `data` module overlap with wscript-std | Duplicate JSON/TOML handling | Check wscript-std first; re-export, don't reimplement |
+| ~~Jarrah import semantics for `lib/` folders~~ **RESOLVED 2026-07-28** | PRD assumes script-to-script imports exist in shipped Jarrah | Jarrah shipped them; `lib/` folders are resolution roots via a `.jrh`-aware `SourceResolver` (see docs/notes.md) |
+| `data` module overlap with jarrah-std | Duplicate JSON/TOML handling | Check jarrah-std first; re-export, don't reimplement |
 | VARIANT marshalling edge cases (currency, dates, byref) | Obscure COM servers misbehave | v1 supports the common VT set listed in §7; document unsupported VTs as runtime errors |
 | Static musl + TLS | OpenSSL linkage pain | rustls everywhere |
 

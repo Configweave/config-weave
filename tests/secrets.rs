@@ -83,7 +83,7 @@ fn write_package(root: &Path) {
 
   resource "echo" {
     description = "Writes `value` to `path`"
-    script = "resources/echo.ws"
+    script = "resources/echo.jrh"
 
     param "path" {
       description = "Where to write the value"
@@ -101,7 +101,7 @@ fn write_package(root: &Path) {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/echo.ws"),
+        pkg.join("resources/echo.jrh"),
         r#"use value
 use fs
 use log
@@ -721,7 +721,11 @@ fn a_printed_pem_key_is_masked_in_every_output() {
         "    db_password = secret(\"{}\")",
         pem.replace('\n', "\\n")
     ));
-    std::fs::write(dir.path().join("pkgs/probe/resources/echo.ws"), LEAKY_CHECK).unwrap();
+    std::fs::write(
+        dir.path().join("pkgs/probe/resources/echo.jrh"),
+        LEAKY_CHECK,
+    )
+    .unwrap();
     encrypt(dir.path());
     let env = pw(dir.path());
 

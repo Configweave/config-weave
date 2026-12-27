@@ -70,7 +70,7 @@ fn fixture(script: &str) -> tempfile::TempDir {
 
   resource "marker" {
     description = "Writes a helper-computed value"
-    script = "resources/marker.ws"
+    script = "resources/marker.jrh"
 
     param "path" {
       description = "Marker file path"
@@ -81,7 +81,7 @@ fn fixture(script: &str) -> tempfile::TempDir {
 }
 "#,
     );
-    write(root, "pkgs/probe/resources/marker.ws", script);
+    write(root, "pkgs/probe/resources/marker.jrh", script);
     dir
 }
 
@@ -121,7 +121,7 @@ const HELPER: &str = r#"fn payload() -> string {
 #[test]
 fn a_resource_imports_a_helper_from_its_package_lib() {
     let dir = fixture(MARKER_USING_HELPER);
-    write(dir.path(), "pkgs/probe/lib/helpers.ws", HELPER);
+    write(dir.path(), "pkgs/probe/lib/helpers.jrh", HELPER);
 
     let (code, stdout, stderr) = run_in(dir.path(), &["validate", "."]);
     assert_eq!(code, 0, "{stdout}{stderr}");
@@ -142,7 +142,7 @@ fn a_resource_imports_a_helper_from_its_package_lib() {
 #[test]
 fn a_resource_imports_a_helper_from_the_playbook_lib() {
     let dir = fixture(MARKER_USING_HELPER);
-    write(dir.path(), "lib/helpers.ws", HELPER);
+    write(dir.path(), "lib/helpers.jrh", HELPER);
 
     let (code, stdout, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
@@ -155,10 +155,10 @@ fn a_resource_imports_a_helper_from_the_playbook_lib() {
 #[test]
 fn a_package_helper_shadows_the_playbook_one() {
     let dir = fixture(MARKER_USING_HELPER);
-    write(dir.path(), "lib/helpers.ws", HELPER);
+    write(dir.path(), "lib/helpers.jrh", HELPER);
     write(
         dir.path(),
-        "pkgs/probe/lib/helpers.ws",
+        "pkgs/probe/lib/helpers.jrh",
         "fn payload() -> string {\n    \"from-the-package\"\n}\n",
     );
 
@@ -173,8 +173,8 @@ fn a_package_helper_shadows_the_playbook_one() {
 #[test]
 fn a_path_import_resolves_next_to_the_importing_script() {
     let dir =
-        fixture(&MARKER_USING_HELPER.replace("use helpers", r#"use "./helpers.ws" as helpers"#));
-    write(dir.path(), "pkgs/probe/resources/helpers.ws", HELPER);
+        fixture(&MARKER_USING_HELPER.replace("use helpers", r#"use "./helpers.jrh" as helpers"#));
+    write(dir.path(), "pkgs/probe/resources/helpers.jrh", HELPER);
 
     let (code, stdout, stderr) = run_in(dir.path(), &["apply", ".", "p"]);
     assert_eq!(code, 0, "{stdout}{stderr}");
@@ -189,12 +189,12 @@ fn a_helper_may_import_another_helper() {
     let dir = fixture(MARKER_USING_HELPER);
     write(
         dir.path(),
-        "pkgs/probe/lib/helpers.ws",
+        "pkgs/probe/lib/helpers.jrh",
         "use inner\n\nfn payload() -> string {\n    inner::value()\n}\n",
     );
     write(
         dir.path(),
-        "pkgs/probe/lib/inner.ws",
+        "pkgs/probe/lib/inner.jrh",
         "fn value() -> string {\n    \"two-deep\"\n}\n",
     );
 
@@ -213,7 +213,7 @@ fn a_missing_helper_fails_validation_at_the_use_line() {
     let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
     assert_eq!(code, 2, "{stderr}");
     assert!(stderr.contains("unknown module `helpers`"), "{stderr}");
-    assert!(stderr.contains("resources/marker.ws"), "{stderr}");
+    assert!(stderr.contains("resources/marker.jrh"), "{stderr}");
 }
 
 /// The payoff of routing diagnostics through the compilation's source
@@ -224,14 +224,14 @@ fn an_error_inside_a_helper_is_reported_against_the_helper() {
     let dir = fixture(MARKER_USING_HELPER);
     write(
         dir.path(),
-        "pkgs/probe/lib/helpers.ws",
+        "pkgs/probe/lib/helpers.jrh",
         "fn payload() -> string {\n    this_function_does_not_exist()\n}\n",
     );
 
     let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
     assert_eq!(code, 2, "{stderr}");
     assert!(
-        stderr.contains("lib/helpers.ws"),
+        stderr.contains("lib/helpers.jrh"),
         "diagnostic does not name the helper:\n{stderr}"
     );
     assert!(
@@ -239,7 +239,7 @@ fn an_error_inside_a_helper_is_reported_against_the_helper() {
         "diagnostic does not quote the helper's source:\n{stderr}"
     );
     assert!(
-        !stderr.contains("resources/marker.ws"),
+        !stderr.contains("resources/marker.jrh"),
         "diagnostic blamed the importing script:\n{stderr}"
     );
 }
@@ -255,13 +255,13 @@ fn a_broken_helper_fails_validation_even_when_unimported() {
     );
     write(
         dir.path(),
-        "pkgs/probe/lib/orphan.ws",
+        "pkgs/probe/lib/orphan.jrh",
         "fn broken() -> string {\n    nope()\n}\n",
     );
 
     let (code, _, stderr) = run_in(dir.path(), &["validate", "."]);
     assert_eq!(code, 2, "{stderr}");
-    assert!(stderr.contains("orphan.ws"), "{stderr}");
+    assert!(stderr.contains("orphan.jrh"), "{stderr}");
 }
 
 /// `regex` and `xml` are re-exported from jarrah-std alongside `json`
@@ -318,13 +318,13 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 #[test]
 fn a_helper_named_after_a_host_module_fails_validation() {
     let dir = fixture(MARKER_USING_HELPER);
-    write(dir.path(), "pkgs/probe/lib/helpers.ws", HELPER);
+    write(dir.path(), "pkgs/probe/lib/helpers.jrh", HELPER);
     // A file named after a registered host module can never be imported:
     // `use fs` always means the host API. Validation names the collision
     // instead of letting the dead file sit there, and nothing is applied.
     write(
         dir.path(),
-        "pkgs/probe/lib/fs.ws",
+        "pkgs/probe/lib/fs.jrh",
         "fn exists(path: string) -> bool {\n    false\n}\n",
     );
 

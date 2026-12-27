@@ -7,7 +7,7 @@ consistency is the point.
 This file is grown lazily, as terms actually get pinned down. It is not a
 map of the whole system: `docs/PRD.md` is the source of truth for scope
 and design, and `docs/notes.md` records how the PRD's sketches were bound
-to the real WCL, wscript and testlab APIs.
+to the real WCL, Jarrah and testlab APIs.
 
 ## The testlab
 
@@ -46,7 +46,7 @@ lab, reached from a script as `lab.machine("dc1")`. Always a VM.
 declared the same `group`. They run sequentially inside it; different
 groups run in parallel under per-kind caps.
 
-**Scenario** — a wscript-driven multi-machine flow
+**Scenario** — a Jarrah-driven multi-machine flow
 (`fn run(lab: Lab) -> …`) that provisions machines, applies config-weave
 inside them, reboots, and asserts. Distinct from a **test**, which is
 declarative and single-instance.

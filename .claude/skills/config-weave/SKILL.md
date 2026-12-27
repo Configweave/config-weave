@@ -1,6 +1,6 @@
 ---
 name: config-weave
-description: "Read when writing or fixing a playbook.wcl, a package.wcl, a wscript resource, gatherer, probe or verify script (.ws), a wait step (wait_for), a test or scenario block, or when running config-weave (validate, check, apply, test, secrets, pkg, wscripti). Carries the complete block, host-API and CLI surface, so nothing needs guessing."
+description: "Read when writing or fixing a playbook.wcl, a package.wcl, a Jarrah resource, gatherer, probe or verify script (.jrh), a wait step (wait_for), a test or scenario block, or when running config-weave (validate, check, apply, test, secrets, pkg, jrhi). Carries the complete block, host-API and CLI surface, so nothing needs guessing."
 allowed-tools:
   - Read
   - Write
@@ -16,7 +16,7 @@ allowed-tools:
 <overview>
 config-weave is a single static binary that reads a WCL playbook and either
 checks a machine against it or applies it. A playbook's plays run steps; each
-step invokes a resource declared in a package and implemented by a wscript
+step invokes a resource declared in a package and implemented by a Jarrah
 script, or is a wait step that polls a probe (a `ready` script) until an
 upstream system is ready. Every resource obeys one contract, **converge**: `check` reads the host
 and never writes; `apply` changes the host so that a re-check, in the same run
@@ -59,7 +59,7 @@ reports configured on the third run has an `apply` that does not satisfy its own
 
 <step order="5">
 When a reference file and the code disagree, the code wins: `src/vocab/*.wcl`
-for blocks, `src/hostapi/*.rs` and `config-weave wscripti` for the host API,
+for blocks, `src/hostapi/*.rs` and `config-weave jrhi` for the host API,
 `src/main.rs` for the CLI. Correct the reference file in this skill in the same
 change.
 </step>
@@ -70,7 +70,7 @@ change.
 |------|------|
 | Write or fix `playbook.wcl`: plays, steps, wait steps, containers, composites, playbook probes, variables, `secret()` | `reference/playbook.md` |
 | Write or fix `package.wcl`: resources, gatherers, probes, params, composites, the built-in `weave` package (incl. the `weave.command` probe), `config-weave pkg` | `reference/package.md` |
-| Write a resource, gatherer, probe or verify script: the contract, entry points, `Value`, wscript essentials, prelude and methods | `reference/scripts.md` |
+| Write a resource, gatherer, probe or verify script: the contract, entry points, `Value`, Jarrah essentials, prelude and methods | `reference/scripts.md` |
 | Call the host from a script: every module, function, type and option map | `reference/host-api.md` |
 | Run the CLI: every command and flag, output modes, exit codes, environment, troubleshooting | `reference/cli.md` |
 | Write or run tests and scenarios: the `test` block, expectations, the three-run protocol, instances, the driver API | `reference/testlab.md` |

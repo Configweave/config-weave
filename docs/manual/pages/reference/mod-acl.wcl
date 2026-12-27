@@ -216,7 +216,7 @@ PROSE
 
   h2 "Rights"
 
-  p "Rights are lists of names, because wscript has no bitwise operators. The names are the .NET `FileSystemRights` and `RegistryRights` names in snake_case. A right name that is not valid for the target is an `Err` listing the valid names."
+  p "Rights are lists of names, because Jarrah has no bitwise operators. The names are the .NET `FileSystemRights` and `RegistryRights` names in snake_case. A right name that is not valid for the target is an `Err` listing the valid names."
 
   table {
     rows:

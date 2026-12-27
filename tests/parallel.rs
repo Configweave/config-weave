@@ -36,7 +36,7 @@ fn write_playbook(root: &Path, witness: &Path) {
             r#"
   resource "{name}" {{
     description = "Concurrency probe ({concurrency})"
-    script = "resources/probe.ws"
+    script = "resources/probe.jrh"
     concurrency = "{concurrency}"
 
     param "id" {{
@@ -70,7 +70,7 @@ fn write_playbook(root: &Path, witness: &Path) {
 
     // The probe sleeps via shell to give real overlap a window.
     std::fs::write(
-        pkg.join("resources/probe.ws"),
+        pkg.join("resources/probe.jrh"),
         r#"use value
 use fs
 use path
@@ -493,7 +493,7 @@ fn lock_group_serialises_across_resource_types() {
             r#"
   resource "{name}" {{
     description = "Lock probe"
-    script = "resources/probe.ws"
+    script = "resources/probe.jrh"
     {extra}
 
     param "id" {{
@@ -579,7 +579,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
     ] {
         let d = root.join("pkgs").join(pkg);
         std::fs::create_dir_all(d.join("resources")).unwrap();
-        std::fs::write(d.join("resources/probe.ws"), probe).unwrap();
+        std::fs::write(d.join("resources/probe.jrh"), probe).unwrap();
         std::fs::write(
             d.join("package.wcl"),
             format!("package \"{pkg}\" {{\n  description = \"Lock probes\"\n{body}\n}}\n"),

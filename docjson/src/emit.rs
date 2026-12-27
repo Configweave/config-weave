@@ -614,7 +614,7 @@ package \"demo\" {
 
   resource \"thing\" {
     description = \"t\"
-    script = \"resources/thing.ws\"
+    script = \"resources/thing.jrh\"
     lock = \"db\"
   }
 }
@@ -724,13 +724,13 @@ package \"net\" {
 
   resource \"svc\" {
     description = \"A service\"
-    script = \"resources/svc.ws\"
+    script = \"resources/svc.jrh\"
   }
 
   // Polls a URL.
   probe \"http_ok\" {
     description = \"Ready once a URL answers 2xx\"
-    script = \"probes/http_ok.ws\"
+    script = \"probes/http_ok.jrh\"
     param \"url\" {
       description = \"URL to request\"
       type = \"string\"
@@ -767,7 +767,7 @@ package \"net\" {
         assert_eq!(doc.probes.len(), 1);
         let probe = &doc.probes[0];
         assert_eq!(probe.name, "http_ok");
-        assert_eq!(probe.script, "probes/http_ok.ws");
+        assert_eq!(probe.script, "probes/http_ok.jrh");
         assert_eq!(probe.params.len(), 1);
         assert_eq!(probe.params[0].name, "url");
         assert_eq!(probe.params[0].required, Some(true));
@@ -823,7 +823,7 @@ playbook \"demo\" {
   // Checks the database.
   probe \"db_up\" {
     description = \"Postgres answers\"
-    script = \"probes/db_up.ws\"
+    script = \"probes/db_up.jrh\"
     param \"host\" {
       description = \"Host\"
       type = \"string\"

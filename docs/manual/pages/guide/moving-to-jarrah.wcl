@@ -1,0 +1,37 @@
+page guide_moving_to_jarrah {
+  sites = [:manual]
+  title = "Moving from .ws to .jrh"
+
+  chapter_header "Moving from .ws to .jrh" {
+    kicker       = "Guide · migration"
+    reading_time = "2 min read"
+    updated      = "2026-12-27"
+    version      = "config-weave with Jarrah"
+  }
+
+  p <<'PROSE'
+wscript is now [Jarrah](https://github.com/Configweave/jarrah). The language is the same. Scripts now end in `.jrh`. The first config-weave release with the `jrhi` command supports this ending. Upgrade every machine that runs the package before you rename files. A package with `.jrh` files will not work with an older config-weave.
+PROSE
+
+  h2 "Find old files"
+
+  p <<'PROSE'
+Run [config-weave validate](cmd_validate) on the playbook, for example `config-weave validate ./my-playbook`. It lists each old script it finds and suggests a new name. Both `.ws` and `.wscript` still work with a warning. `check`, `apply`, `test` and `docs` give one summary line per run.
+PROSE
+
+  h2 "Rename one file at a time"
+
+  p <<'PROSE'
+First rename the file, for example `resources/file.ws` to `resources/file.jrh`. Then update every `script =` and `verify =` path that names it. Change explicit imports such as `use "./file.ws"` to `use "./file.jrh"` too. These paths select the exact file. A bare `use file` needs no change.
+PROSE
+
+  p <<'PROSE'
+Move the file instead of keeping two copies. If `x.ws` sits beside `x.jrh`, a bare `use x` ignores the old file, but validation still compiles both files in `lib/`. Run `config-weave validate` again before publishing the package.
+PROSE
+
+  h2 "Update the editor files"
+
+  p <<'PROSE'
+[config-weave jrhi](cmd_jrhi) replaces `config-weave wscripti`, which still runs with a warning. Only `jrhi` and `init` report an old `wscript.toml`. They leave it in place. Rename it to `jarrah.toml`, change `weave.wscripti` to `weave.jrhi` in its `interfaces` list, run `config-weave jrhi` in that directory and remove the old interface file.
+PROSE
+}

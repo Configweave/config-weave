@@ -39,12 +39,12 @@ const PACKAGE: &str = r#"package "tlab" {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
   }
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
 
     param "path" {
       description = "Absolute path of the file"
@@ -61,7 +61,7 @@ const PACKAGE: &str = r#"package "tlab" {
   test "converges" {
     description = "file_present creates the file and is idempotent"
     image = "debian:12"
-    verify = "tests/verify.ws"
+    verify = "tests/verify.jrh"
 
     step "create" {
       description = "Create a marker file"
@@ -153,9 +153,9 @@ fn write_fixture(dir: &Path) {
     std::fs::create_dir_all(pkg.join("tests")).unwrap();
     std::fs::write(dir.join("playbook.wcl"), PLAYBOOK).unwrap();
     std::fs::write(pkg.join("package.wcl"), PACKAGE).unwrap();
-    std::fs::write(pkg.join("resources/file_present.ws"), RESOURCE).unwrap();
-    std::fs::write(pkg.join("gatherers/os_info.ws"), GATHERER).unwrap();
-    std::fs::write(pkg.join("tests/verify.ws"), VERIFY).unwrap();
+    std::fs::write(pkg.join("resources/file_present.jrh"), RESOURCE).unwrap();
+    std::fs::write(pkg.join("gatherers/os_info.jrh"), GATHERER).unwrap();
+    std::fs::write(pkg.join("tests/verify.jrh"), VERIFY).unwrap();
 }
 
 /// Fixture with `package.wcl` rewritten through `f`.
@@ -410,11 +410,11 @@ fn unknown_package_in_test_fails() {
 
 #[test]
 fn missing_verify_script_fails() {
-    let dir = fixture_with(|s| s.replace("tests/verify.ws", "tests/missing.ws"));
+    let dir = fixture_with(|s| s.replace("tests/verify.jrh", "tests/missing.jrh"));
     let (code, _, stderr) = validate(dir.path());
     assert_eq!(code, 2);
     assert!(
-        stderr.contains("verify script 'tests/missing.ws' does not exist"),
+        stderr.contains("verify script 'tests/missing.jrh' does not exist"),
         "{stderr}"
     );
 }
@@ -495,7 +495,7 @@ fn success_step_requiring_failing_step_fails() {
 fn broken_verify_signature_fails() {
     let dir = tempfile::tempdir().unwrap();
     write_fixture(dir.path());
-    let verify = dir.path().join("pkgs/tlab/tests/verify.ws");
+    let verify = dir.path().join("pkgs/tlab/tests/verify.jrh");
     let src = std::fs::read_to_string(&verify).unwrap();
     std::fs::write(&verify, src.replace("fn verify(", "fn verifyy(")).unwrap();
     let (code, _, stderr) = validate(dir.path());
@@ -593,7 +593,7 @@ fn gather_one_rejects_bad_params_json() {
 fn run_verify_passes_and_fails_on_state() {
     let dir = tempfile::tempdir().unwrap();
     let target = dir.path().join("checked.txt");
-    let script = dir.path().join("verify.ws");
+    let script = dir.path().join("verify.jrh");
     std::fs::write(
         &script,
         format!(
@@ -627,7 +627,7 @@ fn verify(facts: Value) -> Result[bool, string] {{
 #[test]
 fn run_verify_reads_facts_file() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("verify.ws");
+    let script = dir.path().join("verify.jrh");
     std::fs::write(
         &script,
         r#"use value
@@ -667,7 +667,7 @@ fn verify(facts: Value) -> bool {
 #[test]
 fn run_verify_bad_contract_exits_2() {
     let dir = tempfile::tempdir().unwrap();
-    let script = dir.path().join("verify.ws");
+    let script = dir.path().join("verify.jrh");
     std::fs::write(&script, "fn nothing() -> bool { true }\n").unwrap();
     let (code, _, stderr) = run(&["__verify", script.to_str().unwrap()]);
     assert_eq!(code, 2, "{stderr}");
@@ -799,7 +799,7 @@ fn lab_builtin_execute_converges() {
     write_fixture(dir.path());
     let pkg = dir.path().join("pkgs/tlab");
     std::fs::write(
-        pkg.join("tests/execute_verify.ws"),
+        pkg.join("tests/execute_verify.jrh"),
         r#"use value
 use fs
 
@@ -827,7 +827,7 @@ fn verify(facts: Value) -> Result[bool, string] {
             r#"  test "builtins_converge" {
     description = "The built-in execute resources converge"
     image = "debian:12"
-    verify = "tests/execute_verify.ws"
+    verify = "tests/execute_verify.jrh"
 
     step "guarded" {
       description = "Run an action only while its guard is unsatisfied"
@@ -904,11 +904,11 @@ fn lab_grouped_tests_share_one_instance() {
     std::fs::create_dir_all(pkg.join("gatherers")).unwrap();
     std::fs::create_dir_all(pkg.join("tests")).unwrap();
     std::fs::write(dir.path().join("playbook.wcl"), PLAYBOOK).unwrap();
-    std::fs::write(pkg.join("resources/file_present.ws"), RESOURCE).unwrap();
-    std::fs::write(pkg.join("gatherers/os_info.ws"), GATHERER).unwrap();
-    std::fs::write(pkg.join("tests/verify.ws"), VERIFY).unwrap();
+    std::fs::write(pkg.join("resources/file_present.jrh"), RESOURCE).unwrap();
+    std::fs::write(pkg.join("gatherers/os_info.jrh"), GATHERER).unwrap();
+    std::fs::write(pkg.join("tests/verify.jrh"), VERIFY).unwrap();
     std::fs::write(
-        pkg.join("tests/shared.ws"),
+        pkg.join("tests/shared.jrh"),
         r#"use value
 use fs
 
@@ -925,12 +925,12 @@ fn verify(facts: Value) -> Result[bool, string] {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
   }
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
 
     param "path" {
       description = "Absolute path of the file"
@@ -948,7 +948,7 @@ fn verify(facts: Value) -> Result[bool, string] {
     description = "First grouped test creates the shared file"
     image = "debian:12"
     group = "shared"
-    verify = "tests/verify.ws"
+    verify = "tests/verify.jrh"
 
     step "create" {
       description = "Create a marker file"
@@ -964,7 +964,7 @@ fn verify(facts: Value) -> Result[bool, string] {
     description = "Second grouped test sees the first test's file"
     image = "debian:12"
     group = "shared"
-    verify = "tests/shared.ws"
+    verify = "tests/shared.jrh"
 
     gather "os" {
       description = "OS facts inside the container"
@@ -1046,7 +1046,7 @@ fn lab_non_idempotent_resource_fails_second_apply() {
     write_fixture(dir.path());
     let pkg = dir.path().join("pkgs/tlab");
     std::fs::write(
-        pkg.join("resources/amnesiac.ws"),
+        pkg.join("resources/amnesiac.jrh"),
         r#"use value
 use fs
 
@@ -1069,7 +1069,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
             "  test \"converges\" {",
             r#"  resource "amnesiac" {
     description = "Applies but never remembers"
-    script = "resources/amnesiac.ws"
+    script = "resources/amnesiac.jrh"
   }
 
   test "amnesiac_is_caught" {

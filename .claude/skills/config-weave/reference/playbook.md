@@ -16,7 +16,7 @@ probes, and plays of steps. The schema is `src/vocab/playbook.wcl`.
 ```text
 my-playbook/
   playbook.wcl        # the playbook document
-  lib/                # optional: shared wscript helpers, visible to every package
+  lib/                # optional: shared Jarrah helpers, visible to every package
   pkgs/
     core/             # one package per directory
       package.wcl
@@ -439,7 +439,7 @@ rejected because they are already in scope inside the body: `arg`, `step`,
 ```wcl
 probe "marker" {
   description = "Ready once the marker file exists"
-  script = "probes/marker.ws"            // relative to the playbook directory
+  script = "probes/marker.jrh"            // relative to the playbook directory
   param "path" {
     description = "File to look for"
     type = "string"
@@ -452,7 +452,7 @@ probe "marker" {
 |---|---|---|---|---|
 | label | string | yes | | The probe name, the bare value of a step's `wait_for`. |
 | `description` | string | yes | | One-line summary for the docs. |
-| `script` | string | yes | | wscript file exporting `ready`, relative to the playbook directory. |
+| `script` | string | yes | | Jarrah file exporting `ready`, relative to the playbook directory. |
 | `param` | block, repeatable | no | | Declared parameters: the package `param` shape (package.md), with `symbol` children. |
 
 Rules:

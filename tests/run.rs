@@ -97,7 +97,7 @@ fn write_lifecycle_playbook(root: &Path, plays: &str) {
 
   resource "marker" {
     description = "Behaves as instructed by its parameters"
-    script = "resources/marker.ws"
+    script = "resources/marker.jrh"
 
     param "path" {
       description = "Marker file path"
@@ -132,7 +132,7 @@ fn write_lifecycle_playbook(root: &Path, plays: &str) {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/marker.ws"),
+        pkg.join("resources/marker.jrh"),
         r#"use value
 use fs
 use json
@@ -323,7 +323,7 @@ fn write_symbol_fact_playbook(root: &Path, emits: &str, conditions: &[(&str, &st
 
   gatherer "facts" {
     description = "Report a symbol-typed and a string-typed fact"
-    script = "gatherers/facts.ws"
+    script = "gatherers/facts.jrh"
     returns "kind" {
       description = "An enumerated kind"
       type = "symbol"
@@ -335,7 +335,7 @@ fn write_symbol_fact_playbook(root: &Path, emits: &str, conditions: &[(&str, &st
 
   resource "marker" {
     description = "Reports whatever its check parameter says"
-    script = "resources/marker.ws"
+    script = "resources/marker.jrh"
     param "path"  { description = "Marker path" type = "string" required = true }
     param "check" { description = "Check behaviour" type = "string" default = "already" }
   }
@@ -344,7 +344,7 @@ fn write_symbol_fact_playbook(root: &Path, emits: &str, conditions: &[(&str, &st
     )
     .unwrap();
     std::fs::write(
-        pkg.join("gatherers/facts.ws"),
+        pkg.join("gatherers/facts.jrh"),
         format!(
             r#"use value
 
@@ -359,7 +359,7 @@ fn gather(params: Value) -> Value {{
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/marker.ws"),
+        pkg.join("resources/marker.jrh"),
         r#"use value
 
 fn check(params: Value) -> Result[CheckResult, string] {
@@ -517,7 +517,7 @@ fn a_huge_shell_timeout_runs_with_no_deadline() {
 fn a_panic_in_a_host_function_fails_the_step_and_ends_the_run() {
     let dir = tempfile::tempdir().unwrap();
     let marker = bad_then_good(dir.path(), "panic");
-    let script = dir.path().join("pkgs/probe/resources/marker.ws");
+    let script = dir.path().join("pkgs/probe/resources/marker.jrh");
     let src = std::fs::read_to_string(&script).unwrap();
     let anchor = "    if mode == \"reboot\" { return Ok(CheckResult::RebootRequired) }\n";
     assert!(src.contains(anchor));
@@ -807,7 +807,7 @@ fn write_gather_log_playbook(root: &Path, log: &Path, gathers: &str, step_extra:
 
   gatherer "facts" {
     description = "Log each run; fail when asked"
-    script = "gatherers/facts.ws"
+    script = "gatherers/facts.jrh"
     param "log"  { description = "Log file" type = "string" required = true }
     param "tag"  { description = "Distinguishes invocations" type = "string" default = "" }
     param "fail" { description = "yes makes the gatherer refuse" type = "string" default = "no" }
@@ -816,7 +816,7 @@ fn write_gather_log_playbook(root: &Path, log: &Path, gathers: &str, step_extra:
 
   resource "logger" {
     description = "Logs each check and reports already configured"
-    script = "resources/logger.ws"
+    script = "resources/logger.jrh"
     concurrency = "exclusive"
     param "log" { description = "Log file" type = "string" required = true }
   }
@@ -825,7 +825,7 @@ fn write_gather_log_playbook(root: &Path, log: &Path, gathers: &str, step_extra:
     )
     .unwrap();
     std::fs::write(
-        pkg.join("gatherers/facts.ws"),
+        pkg.join("gatherers/facts.jrh"),
         r#"use value
 use fs
 
@@ -845,7 +845,7 @@ fn gather(params: Value) -> Result[Value, string] {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/logger.ws"),
+        pkg.join("resources/logger.jrh"),
         r#"use value
 use fs
 

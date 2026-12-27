@@ -12,10 +12,10 @@ page ref_mod_shell {
 
   p <<'PROSE'
 `use shell` runs external commands. It replaces the `process` module of
-wscript-std, which config-weave does not register. Every function takes a
+jarrah-std, which config-weave does not register. Every function takes a
 command or script string and an options `Value`, and returns
 `Result[CmdOutput, string]`. The options argument is required because
-wscript functions have a fixed arity: pass `Value::Null` for the defaults,
+Jarrah functions have a fixed arity: pass `Value::Null` for the defaults,
 or a `Value::Map` with any of the keys below. A timeout kills the child and
 every process it started, and returns `Err`. A process that moved itself to a
 session or process group of its own is not killed. A timeout too large to add

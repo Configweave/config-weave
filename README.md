@@ -11,12 +11,12 @@ Three languages divide the work:
 - **WCL** encodes playbooks: plays, steps, variables, conditions,
   gatherer invocations and resource/gatherer declarations. WCL never
   executes against the system.
-- **wscript** implements gatherers and resources: the scripts that inspect
+- **[Jarrah](https://github.com/Configweave/jarrah)** implements gatherers and resources: the scripts that inspect
   and mutate the machine, through a host API registered by config-weave.
-- **config-weave** (Rust) mediates. WCL and wscript never interact directly.
+- **config-weave** (Rust) mediates. WCL and Jarrah never interact directly.
 
 See `docs/PRD.md` for the full design and `docs/notes.md` for the
-decisions made while binding the PRD to the real WCL and wscript APIs.
+decisions made while binding the PRD to the real WCL and Jarrah APIs.
 
 ## Quick start
 
@@ -31,7 +31,7 @@ config-weave jrhi                    # emit .jrhi for LSP/jarrah-check support
 ```
 
 Everything validates before anything runs: WCL parses, parameters
-schema-check, and every wscript script compiles and type-checks against the
+schema-check, and every Jarrah script compiles and type-checks against the
 host API before the first script executes. Exit codes: 0 success, 1 step
 error, 2 validation failure, 3 reboot required.
 
@@ -40,7 +40,7 @@ error, 2 validation failure, 3 reboot required.
 ```
 my-playbook/
   playbook.wcl              # plays, variables, gatherer invocations
-  lib/                      # shared wscript code (compiled at validate time)
+  lib/                      # shared Jarrah code (compiled at validate time)
   pkgs/<name>/
     package.wcl             # gatherer + resource declarations (schemas)
     resources/<r>.jrh       # exports check() and apply()
@@ -58,5 +58,5 @@ artifacts for both targets (`x86_64-unknown-linux-musl`,
 `x86_64-pc-windows-gnu`) cross-build from Linux with `just release`
 (requires `cross` and a container runtime; see `Cross.toml`).
 
-Cargo fetches WCL and wscript as Git dependencies from GitHub.
+Cargo fetches WCL and Jarrah as Git dependencies from GitHub.
 You can build from a single checkout of this repository.

@@ -22,9 +22,10 @@ import "./pages/guide/packages.wcl"
 import "./pages/guide/variables.wcl"
 import "./pages/guide/scheduling.wcl"
 import "./pages/guide/waiting.wcl"
-import "./pages/guide/wscript-basics.wcl"
-import "./pages/guide/wscript-data.wcl"
-import "./pages/guide/wscript-flow.wcl"
+import "./pages/guide/jarrah-basics.wcl"
+import "./pages/guide/jarrah-data.wcl"
+import "./pages/guide/jarrah-flow.wcl"
+import "./pages/guide/moving-to-jarrah.wcl"
 import "./pages/guide/host-api.wcl"
 import "./pages/guide/testlab.wcl"
 import "./pages/guide/add-resource.wcl"
@@ -37,8 +38,8 @@ import "./pages/reference/playbook-wcl.wcl"
 import "./pages/reference/package-wcl.wcl"
 import "./pages/reference/script-entry-points.wcl"
 import "./pages/reference/test-block.wcl"
-import "./pages/reference/wscript-prelude.wcl"
-import "./pages/reference/wscript-methods.wcl"
+import "./pages/reference/jarrah-prelude.wcl"
+import "./pages/reference/jarrah-methods.wcl"
 import "./pages/reference/value-type.wcl"
 import "./pages/reference/mod-log.wcl"
 import "./pages/reference/mod-fs.wcl"
@@ -76,7 +77,7 @@ import "./pages/commands/secrets.wcl"
 import "./pages/commands/test.wcl"
 import "./pages/commands/validate.wcl"
 import "./pages/commands/version.wcl"
-import "./pages/commands/wscripti.wcl"
+import "./pages/commands/jrhi.wcl"
 
 // Part V — Appendices.
 import "./pages/appendices/troubleshooting.wcl"
@@ -117,9 +118,10 @@ site manual {
       chapter "Variables and secrets"                      { page = guide_variables }
       chapter "Scheduling and concurrency"                 { page = guide_scheduling }
       chapter "Waiting for upstream systems"               { page = guide_waiting }
-      chapter "wscript: values, types and functions"       { page = guide_wscript_basics }
-      chapter "wscript: structs, enums and matching"       { page = guide_wscript_data }
-      chapter "wscript: containers, loops, traits and faults" { page = guide_wscript_flow }
+      chapter "Jarrah: values, types and functions"       { page = guide_jarrah_basics }
+      chapter "Jarrah: structs, enums and matching"       { page = guide_jarrah_data }
+      chapter "Jarrah: containers, loops, traits and faults" { page = guide_jarrah_flow }
+      chapter "Moving from .ws to .jrh" { page = guide_moving_to_jarrah }
       chapter "The host API"                               { page = guide_host_api }
       chapter "The testlab"                                { page = guide_testlab }
       chapter "Add a resource to a package"                { page = howto_add_resource }
@@ -133,8 +135,8 @@ site manual {
       chapter "package.wcl"              { page = ref_package }
       chapter "Script entry points"      { page = ref_scripts }
       chapter "The test block"           { page = ref_test_block }
-      chapter "wscript prelude"          { page = ref_wscript_prelude }
-      chapter "wscript built-in methods" { page = ref_wscript_methods }
+      chapter "Jarrah prelude"          { page = ref_jarrah_prelude }
+      chapter "Jarrah built-in methods" { page = ref_jarrah_methods }
       chapter "The Value type"           { page = ref_value }
       chapter "log module"               { page = ref_mod_log }
       chapter "fs module"                { page = ref_mod_fs }
@@ -173,7 +175,7 @@ site manual {
       chapter "config-weave test"     { page = cmd_test }
       chapter "config-weave validate" { page = cmd_validate }
       chapter "config-weave version"  { page = cmd_version }
-      chapter "config-weave wscripti" { page = cmd_wscripti }
+      chapter "config-weave jrhi" { page = cmd_jrhi }
     }
 
     chapter "Appendices" {

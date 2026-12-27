@@ -12,7 +12,7 @@ page ref_mod_toml {
 
   p <<'PROSE'
 `use toml` parses and serializes TOML over the [Value type](ref_value).
-config-weave registers it from wscript-std. Every function returns
+config-weave registers it from jarrah-std. Every function returns
 `Result[…, string]`. Serialization fails when the top-level value is not a
 map, and when a `Value::Null` appears anywhere, because TOML has no null.
 INI files are handled by the [data module](ref_mod_data).

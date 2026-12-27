@@ -1,6 +1,6 @@
 # Implementation notes
 
-Decisions made while binding the PRD to the real WCL and wscript APIs. The
+Decisions made while binding the PRD to the real WCL and Jarrah APIs. The
 PRD (docs/PRD.md) marks several syntax sketches as illustrative; this file
 records the actual bindings.
 
@@ -638,7 +638,7 @@ The decision and the rejected alternatives are ADR 0002
   1 under both forms (ordinary `-Command` behaviour). Guard scripts
   (`weave.execute` checks, resource checks) must end with an explicit
   `exit 0`/`exit 1` and never rely on `return`; the author docs say so.
-- The `data` module covers INI only; JSON, TOML and XML are wscript-std's
+- The `data` module covers INI only; JSON, TOML and XML are jarrah-std's
   `json`, `toml` and `xml` modules registered as-is (the PRD's "re-export,
   don't duplicate" note). `regex` is registered for the same reason: the
   alternative is `shell::run("grep …")`, which is a subprocess and
@@ -658,7 +658,7 @@ The decision and the rejected alternatives are ADR 0002
   awkwardly. It backs `linux_files.template`; author template bodies as raw
   heredocs (`<<'TMPL'`) so WCL's own `$"…${}"` interpolation leaves Tera's
   `{{ }}`/`{% %}` untouched, and feed dynamic data through `vars`.
-- wscript host functions have a fixed arity: no optional parameters and
+- Jarrah host functions have a fixed arity: no optional parameters and
   no overloading. Options are a required trailing `opts` argument that is
   `Null` (defaults) or a map, as in `shell::run` and `http::get`. Adding
   options to an existing function would break every caller, so it gets a
@@ -880,7 +880,7 @@ The decision and the rejected alternatives are ADR 0002
   another user (`src/hostapi/fswalk.rs`). `"never"` refuses a symlink in any
   part. `"trusted"` follows one of root or of the running account, and one of
   another user only when the directory that gets the file belongs to that
-  user, the rule of `lib/links.ws` in config-weave-pkgs.
+  user, the rule of `lib/links.jrh` in config-weave-pkgs.
   - Each part is opened with `openat` and `O_NOFOLLOW`, relative to the
     directory before it. A link is opened itself (`O_PATH`), and its owner
     and text are read from that descriptor. `openat2` could do `"never"`
@@ -908,21 +908,21 @@ The decision and the rejected alternatives are ADR 0002
 - Host modules win over `lib/` files of the same name (the resolver checks
   the registry first, so `use fs` is always the host API). Adding a host
   module can therefore shadow a package helper that worked on the previous
-  release, as `acl` did to the `lib/acl.ws` helpers in config-weave-pkgs
+  release, as `acl` did to the `lib/acl.jrh` helpers in config-weave-pkgs
   in v0.9.0-alpha. Validation now fails on any package or playbook
   `lib/<name>.jrh` (or an old ending) whose name is a host module, naming the file and the
   module, rather than leaving only the missing-item errors from its
   callers. Treat a new host module name as a possible breaking change for
   package libs.
 - `print`/`println` route into `log::info` via a per-thread print hook
-  added upstream in wscript-vm (`set_print_hook`).
+  added upstream in jarrah-vm (`set_print_hook`).
 - Property/params block fields **shadow** outer variables in WCL scope:
   `url = url` is a self-reference (cycle error). Use distinct variable
   names (`tool_url`) for values fed to same-named parameters.
 
 ## Authoring & docs (PRD §12/§13)
 
-- `com` binding details: wscript has fixed arity, so `obj.call(name, args)`
+- `com` binding details: Jarrah has fixed arity, so `obj.call(name, args)`
   takes a `List[Value]`; VT_DISPATCH results surface through
   `get_object`/`call_object`/`items()` because the dynamic `Value` cannot
   hold an object handle. `wmi_query` flattens each SWbemObject row into a
@@ -1256,10 +1256,10 @@ below). Bindings fixed here:
   holding a `vmlab.wcl` (the full vmlab feature set — segments, static
   IPs, DC-as-DNS, depends_on), and `script` is a driver
   (`fn run(lab: Lab) -> bool`/`Result[bool,string]`) that runs
-  **host-side** against the live lab via the `testlab` wscript host module
+  **host-side** against the live lab via the `testlab` Jarrah host module
   (`src/hostapi/testlab.rs`): `Lab`/`Machine` opaque handles over
   `VmlabLab`/`VmlabInstance`. The handles hold `Rc<RefCell<LabState>>`
-  — wscript opaque values are `Rc`-backed and single-threaded, so scenarios
+  — Jarrah opaque values are `Rc`-backed and single-threaded, so scenarios
   run on one thread (no `Arc` needed, unlike vmlab's own scripting which
   bridges to tokio). **Why a declared lab, not script-provisioned:** the
   vmlab lab daemon loads its config once at first `up` and never reloads
@@ -1272,7 +1272,7 @@ below). Bindings fixed here:
   `machine.apply_resource(key, props)` synthesizes a one-step playbook
   (`synth::synthesize_resource`, rendering `props` as a WCL `properties`
   block), copies the binary in once per machine, runs `config-weave
-  {check,apply} --json`, and returns the step's status. A wscript
+  {check,apply} --json`, and returns the step's status. A Jarrah
   string cannot say whether it means `"absent"` or `:absent`, so the
   rendering is schema-driven: a top-level string prop for a param the
   resource (or composite) declares `type = "symbol"` renders as `:name`,
@@ -1319,13 +1319,13 @@ below). Bindings fixed here:
   scenario dir. Unit-tested through the fake transport only; not yet run
   against a real Windows guest.
 
-## wscript binding (PRD §6/§7)
+## Jarrah binding (PRD §6/§7)
 
 - **File names: `.jrh`, and the old names with a warning (2026-12-27).**
   wscript has the new name Jarrah, so a script ends in `.jrh`, the
   interface file is `weave.jrhi`, the manifest `jarrah.toml` and the command
   `config-weave jrhi`. The old endings `.ws` (ours, which Jarrah does not
-  know) and `.wscript` (the one in the PRD) work as before. Only a bare
+  know) and `.wscript` (Jarrah’s former ending) work as before. Only a bare
   `use name` and the scan of `lib/` look at the ending. A path that is
   written out (`script =`, `verify =`, `use "./x.ws"`) loads exactly that
   file, whatever its ending.
@@ -1353,7 +1353,7 @@ below). Bindings fixed here:
   (`fn check(params: Value) -> CheckResult`) or fallible
   (`-> Result[CheckResult, string]`), because `?` requires a `Result`
   return. An `Err` maps to the step's Error status, per the PRD.
-- **Script-to-script imports (2026-07-28).** wscript shipped them, so
+- **Script-to-script imports (2026-07-28).** Jarrah shipped them, so
   `lib/` folders became real resolution roots instead of the standalone
   compile-only lint they were — the degradation the PRD's risk table
   anticipated is retired. `ctx.compile_entry(path, src, &resolver)`
@@ -1371,7 +1371,7 @@ below). Bindings fixed here:
     PRD §6.
   - **Diagnostics go through the source map.** Spans from a multi-file
     compilation are offsets into a virtual space covering every file, so
-    `Diag::from_wscript` routes each through `CompileFailure::source_map`
+    `Diag::from_jarrah` routes each through `CompileFailure::source_map`
     to pick the owning file and rebases the span local to it. Without that
     an error inside a helper renders against the *importing* file's text.
     Secondary labels landing in another file are dropped — a miette report
@@ -1384,8 +1384,8 @@ below). Bindings fixed here:
     `lib/` dirs). For the same reason the testlab now copies the
     playbook's `lib/` into every synthesized playbook; package dirs were
     already copied whole, so their helpers already rode along.
-- `print`/`println` in wscript-vm write directly to stdout; routing them
-  into `log::info` needs a small upstream hook in wscript-vm (planned with
+- `print`/`println` in jarrah-vm write directly to stdout; routing them
+  into `log::info` needs a small upstream hook in jarrah-vm (planned with
   M3's stdout-redirection work).
 
 ## The weave-docjson crate (docjson/)

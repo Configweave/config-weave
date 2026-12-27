@@ -104,7 +104,7 @@ WCL
     id      = packages
     eyebrow = "Packages"
     heading = "More gatherers and resources — by dropping in a folder."
-    body    = "config weave loads every package under a playbook's `pkgs/` folder. Each package is a folder with a `package.wcl` that registers what it provides — gatherers and resources, namespaced by package: `core.file_present`, `core.os_info`. Each is backed by a wscript script obeying the check → apply → re-check contract. Add a folder and its scripts are available to every play — no registry, no recompile; packages are discovered on the next run. `config-weave init` writes a starter playbook plus an example package, ready to edit."
+    body    = "config weave loads every package under a playbook's `pkgs/` folder. Each package is a folder with a `package.wcl` that registers what it provides — gatherers and resources, namespaced by package: `core.file_present`, `core.os_info`. Each is backed by a Jarrah script obeying the check → apply → re-check contract. Add a folder and its scripts are available to every play — no registry, no recompile; packages are discovered on the next run. `config-weave init` writes a starter playbook plus an example package, ready to edit."
     code wcl {
       filename = "pkgs/core/package.wcl"
       source = <<'WCL'
@@ -112,11 +112,11 @@ package "core" {
   description = "Core sample package"
 
   gatherer "os_info" {
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
   }
 
   resource "file_present" {
-    script      = "resources/file_present.ws"
+    script      = "resources/file_present.jrh"
     concurrency = "parallel"
 
     param "path" {
@@ -187,7 +187,7 @@ SH
     id      = reference
     eyebrow = "Reference"
     title   = "The manual"
-    lede    = "The manual is a wdoc book: a tutorial to get started, a guide to the model, and a complete reference for the WCL blocks, the wscript host API, and every command."
+    lede    = "The manual is a wdoc book: a tutorial to get started, a guide to the model, and a complete reference for the WCL blocks, the Jarrah host API, and every command."
     cards   = ref_cards
   }
 

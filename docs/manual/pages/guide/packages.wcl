@@ -21,22 +21,22 @@ PROSE
     source = <<'SRC'
 my-playbook/
   playbook.wcl
-  lib/                          # playbook-level shared wscript
+  lib/                          # playbook-level shared Jarrah
   pkgs/
     core/
       package.wcl
-      lib/                      # package-level shared wscript
+      lib/                      # package-level shared Jarrah
       resources/
-        file_present.ws         # exports check() and apply()
+        file_present.jrh         # exports check() and apply()
       gatherers/
-        os_info.ws              # exports gather()
+        os_info.jrh              # exports gather()
       tests/
-        file_present_verify.ws  # optional verify() for tests
+        file_present_verify.jrh  # optional verify() for tests
 SRC
   }
 
   p <<'PROSE'
-`package.wcl` holds one `package` block. The engine appends the system import `<weave/package.wcl>` when it opens the file, so a package never writes an import line. Script paths in the block are relative to the package directory. The `resources/`, `gatherers/` and `tests/` names are a convention; only `lib/` has meaning to the engine, as a root for shared helpers. Scripts use the `.ws` extension.
+`package.wcl` holds one `package` block. The engine appends the system import `<weave/package.wcl>` when it opens the file, so a package never writes an import line. Script paths in the block are relative to the package directory. The `resources/`, `gatherers/` and `tests/` names are a convention; only `lib/` has meaning to the engine, as a root for shared helpers. Scripts use the `.jrh` extension.
 PROSE
 
   h2 "A complete package"
@@ -49,13 +49,13 @@ package "core" {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
     returns "family" { description = "Kernel family: linux or windows" type = "string" }
   }
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
     concurrency = "parallel"              // parallel (default) | exclusive | global
 
     param "path" {
@@ -73,7 +73,7 @@ package "core" {
   test "file_present_converges" {
     description = "file_present creates the file and is idempotent"
     image = "debian:12"
-    verify = "tests/file_present_verify.ws"
+    verify = "tests/file_present_verify.jrh"
     step "create" {
       description = "Create a marker file"
       resource = "file_present"
@@ -87,11 +87,11 @@ SRC
   h2 "Resources"
 
   p <<'PROSE'
-A resource is a declared unit of desired state. It names a wscript script that exports `check` and `apply`, declares its inputs as `param` blocks, and carries a concurrency class. A step supplies the parameters as properties; the engine validates them against the declarations, fills in defaults, and hands the script a single `Value` map. The script then obeys the check, apply, re-check contract from [The convergence contract](guide_convergence). The two accepted signatures for each entry point are in [Script entry points](ref_scripts).
+A resource is a declared unit of desired state. It names a Jarrah script that exports `check` and `apply`, declares its inputs as `param` blocks, and carries a concurrency class. A step supplies the parameters as properties; the engine validates them against the declarations, fills in defaults, and hands the script a single `Value` map. The script then obeys the check, apply, re-check contract from [The convergence contract](guide_convergence). The two accepted signatures for each entry point are in [Script entry points](ref_scripts).
 PROSE
 
   code rust {
-    filename = "pkgs/core/resources/file_present.ws"
+    filename = "pkgs/core/resources/file_present.jrh"
     source = <<'SRC'
 use value
 use fs
@@ -153,7 +153,7 @@ A gatherer collects facts. Its script exports `gather(params: Value) -> Value`. 
 PROSE
 
   code rust {
-    filename = "pkgs/core/gatherers/os_info.ws"
+    filename = "pkgs/core/gatherers/os_info.jrh"
     source = <<'SRC'
 use value
 use sys

@@ -44,7 +44,7 @@ SRC
     li "Structural checks: referenced packages, resources and gatherers exist; every mandatory `description` is present; gatherer invocation names and play names are unique, and so are the names of containers with the same parent; every script file exists; every `secret()` call in the playbook and the files it imports is encrypted, and none sits in a field that is read before the password is known."
     li "Schema validation: each step's `properties` and each gatherer invocation's `params` are checked against the declared schema. An unknown key, a missing required key or a coarse type mismatch is an error."
     li "Build the step DAG for every play, expanding composites, and reject cycles and unknown `requires` targets."
-    li "Compile every wscript script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The wscript type checker enforces the entry-point signatures and catches misuse of a host module."
+    li "Compile every Jarrah script (resources, gatherers, verify scripts, scenarios and `lib/` files) against the full host API. The Jarrah type checker enforces the entry-point signatures and catches misuse of a host module."
     li "Find unknown names in the `vars` block, gather `params`, conditions, properties, wait fields and composite bodies. A name is known when a `gather`, a `vars` entry, a `let` or a command-line override binds it. In a composite body only its arguments are known. The keys of a gathered value are not checked, because only the gatherer knows them."
   }
 

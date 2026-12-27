@@ -55,7 +55,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
 const MARKER_DECL: &str = r#"  resource "marker" {
     description = "Converges on a file existing"
-    script = "resources/marker.ws"
+    script = "resources/marker.jrh"
 
     param "path" { description = "Marker file path" type = "string" required = true }
     param "content" { description = "File body" type = "string" default = "" }
@@ -69,7 +69,7 @@ const MARKER_DECL: &str = r#"  resource "marker" {
 fn write_playbook(root: &Path, pkg_extra: &str, playbook_body: &str) {
     let pkg = root.join("pkgs/probe");
     std::fs::create_dir_all(pkg.join("resources")).unwrap();
-    std::fs::write(pkg.join("resources/marker.ws"), MARKER_SCRIPT).unwrap();
+    std::fs::write(pkg.join("resources/marker.jrh"), MARKER_SCRIPT).unwrap();
     std::fs::write(
         pkg.join("package.wcl"),
         format!(

@@ -12,7 +12,7 @@ page ref_mod_json {
 
   p <<'PROSE'
 `use json` parses and serializes JSON over the [Value type](ref_value).
-config-weave registers it from wscript-std. Only `parse` can fail; it
+config-weave registers it from jarrah-std. Only `parse` can fail; it
 returns `Result[Value, string]`. Serialization sorts map keys, so the same
 value always produces the same text and a rewritten file only changes when
 its content does.

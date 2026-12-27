@@ -11,7 +11,7 @@ page guide_playbooks {
   }
 
   p <<'PROSE'
-A playbook describes the desired state of a system. It is a directory whose root holds `playbook.wcl`, an optional `lib/` of shared wscript helpers, and a `pkgs/` directory of packages. The WCL document declares a set of plays. Each play is a group of steps, and each step invokes a resource from a package with a set of properties, or waits on a probe. This chapter explains each of those layers and how they fit together. The field-by-field tables for every block live in [playbook.wcl](ref_playbook).
+A playbook describes the desired state of a system. It is a directory whose root holds `playbook.wcl`, an optional `lib/` of shared Jarrah helpers, and a `pkgs/` directory of packages. The WCL document declares a set of plays. Each play is a group of steps, and each step invokes a resource from a package with a set of properties, or waits on a probe. This chapter explains each of those layers and how they fit together. The field-by-field tables for every block live in [playbook.wcl](ref_playbook).
 PROSE
 
   h2 "The playbook directory"
@@ -21,7 +21,7 @@ PROSE
     source = <<'SRC'
 my-playbook/
   playbook.wcl        # the playbook document
-  lib/                # optional: shared wscript helpers, visible to every package
+  lib/                # optional: shared Jarrah helpers, visible to every package
   pkgs/
     core/             # one package per directory
       package.wcl

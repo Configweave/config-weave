@@ -56,7 +56,7 @@ fn write_playbook(root: &Path, marker: &Path) {
 
   resource "marker" {
     description = "Ensure a marker file exists"
-    script = "resources/marker.ws"
+    script = "resources/marker.jrh"
 
     param "path" {
       description = "Marker path"
@@ -69,7 +69,7 @@ fn write_playbook(root: &Path, marker: &Path) {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("resources/marker.ws"),
+        pkg.join("resources/marker.jrh"),
         r#"use value
 use fs
 use log
@@ -255,14 +255,14 @@ fn write_gatherer_log_playbook(root: &Path) {
 
   gatherer "chatty" {
     description = "Logs at debug and warn level"
-    script = "gatherers/chatty.ws"
+    script = "gatherers/chatty.jrh"
   }
 }
 "#,
     )
     .unwrap();
     std::fs::write(
-        pkg.join("gatherers/chatty.ws"),
+        pkg.join("gatherers/chatty.jrh"),
         r#"use value
 use log
 

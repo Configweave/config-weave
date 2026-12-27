@@ -44,11 +44,11 @@ SRC
       | "File" | "What it is" |
       | "`playbook.wcl`" | "The playbook: one gatherer invocation, two variables, one composite and one play." |
       | "`pkgs/example/package.wcl`" | "The `example` package: a gatherer, a resource and a test." |
-      | "`pkgs/example/resources/file_present.ws`" | "The resource script, exporting `check` and `apply`." |
-      | "`pkgs/example/gatherers/os_info.ws`" | "The gatherer script, exporting `gather`." |
-      | "`pkgs/example/tests/greeting_verify.ws`" | "A verify script the testlab runs inside a test instance." |
-      | "`lib/README.md`, `pkgs/example/lib/README.md`" | "Where shared wscript helpers go, with a note on how imports resolve." |
-      | "`weave.wscripti`, `wscript.toml`" | "The host API interface and a manifest, so an editor with the wscript language server type-checks your scripts." |
+      | "`pkgs/example/resources/file_present.jrh`" | "The resource script, exporting `check` and `apply`." |
+      | "`pkgs/example/gatherers/os_info.jrh`" | "The gatherer script, exporting `gather`." |
+      | "`pkgs/example/tests/greeting_verify.jrh`" | "A verify script the testlab runs inside a test instance." |
+      | "`lib/README.md`, `pkgs/example/lib/README.md`" | "Where shared Jarrah helpers go, with a note on how imports resolve." |
+      | "`weave.jrhi`, `jarrah.toml`" | "The host API interface and a manifest, so an editor with the Jarrah language server type-checks your scripts." |
       | "`.gitignore`" | "Ignores `.repo-cache/`, where `config-weave pkg` clones package repositories." |
   }
 
@@ -160,7 +160,7 @@ package "example" {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
     returns "family"  { description = "OS family (linux, windows, macos)" type = "string" }
     returns "name"    { description = "OS name" type = "string" }
     returns "version" { description = "OS version" type = "string" }
@@ -170,7 +170,7 @@ package "example" {
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
     concurrency = "parallel"
 
     param "path" {
@@ -196,7 +196,7 @@ package "example" {
   test "greeting_converges" {
     description = "file_present creates the greeting file and is idempotent"
     image = "debian:12"
-    verify = "tests/greeting_verify.ws"
+    verify = "tests/greeting_verify.jrh"
 
     step "greet" {
       description = "Create the greeting file"
@@ -223,7 +223,7 @@ PROSE
   p "The resource script is the part that touches the machine."
 
   code rust {
-    filename = "my-playbook/pkgs/example/resources/file_present.ws"
+    filename = "my-playbook/pkgs/example/resources/file_present.jrh"
     source = <<'SRC'
 use value
 use fs
@@ -297,7 +297,7 @@ SRC
   p <<'PROSE'
 Validation parses the WCL, checks every block against the schema, resolves
 every resource and gatherer reference, builds the step graph and rejects
-cycles, and compiles every wscript script against the host API. A wrong
+cycles, and compiles every Jarrah script against the host API. A wrong
 parameter name or a misspelled host function is reported here, before any
 script runs. The summary counts two packages because the built-in `weave`
 package is always loaded beside yours, and three steps because the composite
