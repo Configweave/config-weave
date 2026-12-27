@@ -58,7 +58,5 @@ artifacts for both targets (`x86_64-unknown-linux-musl`,
 `x86_64-pc-windows-gnu`) cross-build from Linux with `just release`
 (requires `cross` and a container runtime; see `Cross.toml`).
 
-The `../WCL` and `../wscript` sibling checkouts are path dependencies.
-
-Previous iterations are archived in the private graveyard
-(`config-weave`, `config-weave-old`, `configweave-zig`, `config-weave-2`).
+Cargo fetches WCL and wscript as Git dependencies from GitHub.
+You can build from a single checkout of this repository.
