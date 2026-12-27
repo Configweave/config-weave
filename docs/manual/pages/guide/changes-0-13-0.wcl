@@ -1,0 +1,59 @@
+page guide_changes_0_13_0 {
+  sites = [:manual]
+  title = "Behaviour changes in 0.13.0"
+
+  chapter_header "Behaviour changes in 0.13.0" {
+    kicker       = "Guide · migration"
+    reading_time = "4 min read"
+    updated      = "2026-12-27"
+    version      = "config-weave 0.13.0"
+  }
+
+  p "Read these changes before you upgrade. A playbook that used to give a wrong result silently may now stop with an error."
+
+  h2 "Playbooks"
+
+  list {
+    li "Two [plays](guide_playbooks) with the same name, or two containers with the same name in one parent, are a validation error."
+    li "[validate](cmd_validate) reports each name that nothing binds. `apply` stops before the first step when a step is certain to fail because of such a name. An undeclared `--var` gives a warning."
+    li "A composite step inside another one keeps the stricter [concurrency class](guide_scheduling) of the two."
+    li "[Variable files](guide_variables) passed with `--var-file` or `--secret-var-file` accept only `name = value` entries at the top level."
+  }
+
+  h2 "Secrets"
+
+  list {
+    li "[secret()](guide_variables) works the same in `playbook.wcl` and its imports. Validation rejects it in labels, `description`, other fields that shape the plan such as `resource` and `requires`, and defaults for `arg` or `param`. It also rejects it in `package.wcl` and its imports."
+    li "[secrets encrypt, decrypt and rekey](cmd_secrets) prepare all files before replacing any. If a replacement fails, they try to restore earlier files. On Unix, if they cannot preserve a file’s owner or group, they exit with code 2 and leave every file unchanged."
+    li "Script output masks multiline secrets of at least 4 bytes. For lines printed separately, masking applies from 8 bytes per trimmed line. Errors that quote a playbook hide the argument of `secret()`."
+  }
+
+  h2 "Scripts and the host API"
+
+  list {
+    li "The script language wscript is now called Jarrah. Scripts can end in `.jrh`. The old endings `.ws` and `.wscript` still work. `validate` warns about each old file. `check`, `apply`, `test` and `docs` give one warning per run. See [Moving from .ws to .jrh](guide_moving_to_jarrah)."
+    li "[config-weave jrhi](cmd_jrhi) writes `weave.jrhi` and creates `jarrah.toml` only if neither `jarrah.toml` nor `wscript.toml` exists. `config-weave wscripti` still works with a warning. `init` uses the new names."
+    li "[xml](ref_mod_xml) rejects malformed documents when parsing and invalid element or attribute names when writing. Defining a method twice in one [trait implementation](guide_jarrah_flow) is an error. Padding above 64 MiB raises a fault. [List searches](ref_jarrah_methods) such as `any`, `find` and `contains` stop at the first match. Changes to the list inside a callback affect the search."
+    li "[http::get and http::post](ref_mod_http) have a total timeout of 60 seconds by default. `http::download` has no total limit by default. Its `idle_timeout` defaults to 60 seconds per DNS lookup, connection setup, network read or write."
+    li "A [shell](ref_mod_shell) timeout stops the command and other processes in its Unix process group or Windows job. After the command exits, a background process that holds the output open delays the result by at most 2 seconds."
+    li "On Unix, [fs::write](ref_mod_fs) replaces a file by rename when possible and otherwise writes directly. Windows always writes directly. On Unix, `fs::write_with` and `fs::write_bytes_with` accept `mode` to set permissions when creating a file."
+    li "On Linux, `fs::write_with` and `fs::write_bytes_with` can refuse or check symlinks in every path component. Set `follow_symlinks` to \"never\" or \"trusted\". With either setting, `owner`, `group` and `mode` also apply to existing files."
+    li "An error while reading a [COM or WMI](ref_mod_com) collection fails the call instead of returning a partial list."
+    li "[weave.execute_once](guide_packages) checks that its record can be written before it runs the script."
+  }
+
+  h2 "Archives and packages"
+
+  list {
+    li "[Archive extraction](ref_mod_archive) reads `.tar.gz` files with several gzip members in full. A refused tar entry is an error."
+    li "[pkg add and pkg update](cmd_pkg) replace a package as a whole or not at all. Links that lead out of the package repository or into its `.git` are refused. After a package fails to update, `pkg update` continues with the other packages and exits with code 2."
+  }
+
+  h2 "Output, docs and tests"
+
+  list {
+    li "At the default [log level](cmd_root), the log file records every step result. In [--events-ndjson](cmd_apply), `step_resolved` includes a `message` field with the reason or `null`."
+    li "[Generated documentation](cmd_docs) uses distinct page names. Check saved links after rebuilding, especially for packages with `_` or `-` in their names."
+    li "[Test scenarios](cmd_test) reject empty maps and WCL keywords as map keys in scenario properties. `ready_timeout` also limits a readiness command that hangs. The error summary includes the vmlab error headline and its chain of causes."
+  }
+}

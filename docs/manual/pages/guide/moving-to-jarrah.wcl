@@ -13,6 +13,8 @@ page guide_moving_to_jarrah {
 wscript is now [Jarrah](https://github.com/Configweave/jarrah). The language is the same. Scripts now end in `.jrh`. The first config-weave release with the `jrhi` command supports this ending. Upgrade every machine that runs the package before you rename files. A package with `.jrh` files will not work with an older config-weave.
 PROSE
 
+  p "Before upgrading, read [Behaviour changes in 0.13.0](guide_changes_0_13_0)."
+
   h2 "Find old files"
 
   p <<'PROSE'
