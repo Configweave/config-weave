@@ -30,11 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Install Rust toolchain
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
-          targets: x86_64-pc-windows-gnu
+      - name: Install pinned Rust toolchain and Windows target
+        run: |
+          rustc --version
+          rustup target add x86_64-pc-windows-gnu
 
       # The Windows check needs a C compiler for that target (ring).
       - name: Install mingw-w64
@@ -188,7 +187,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: dtolnay/rust-toolchain@stable
+      - name: Install pinned Rust toolchain and release targets
+        run: |
+          rustc --version
+          rustup target add x86_64-unknown-linux-musl x86_64-pc-windows-gnu
 
       - uses: taiki-e/install-action@just
       - uses: taiki-e/install-action@cross

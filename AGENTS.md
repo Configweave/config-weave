@@ -25,7 +25,8 @@ From the repository root on a machine with the tools, run
 just ci::check
 ```
 
-Install `just` and a Rust toolchain with Cargo, Clippy and rustfmt.
+Install `just` and `rustup` to use the toolchain in `rust-toolchain.toml`.
+Update the pin and the build machine's Rust version in the same change.
 The Windows check also needs the Rust target
 (`rustup target add x86_64-pc-windows-gnu`) and the C compiler
 `x86_64-w64-mingw32-gcc` (Debian and Ubuntu package
