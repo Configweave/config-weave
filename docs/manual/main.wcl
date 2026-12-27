@@ -25,6 +25,7 @@ import "./pages/guide/waiting.wcl"
 import "./pages/guide/jarrah-basics.wcl"
 import "./pages/guide/jarrah-data.wcl"
 import "./pages/guide/jarrah-flow.wcl"
+import "./pages/guide/changes-0-13-0.wcl"
 import "./pages/guide/moving-to-jarrah.wcl"
 import "./pages/guide/host-api.wcl"
 import "./pages/guide/testlab.wcl"
@@ -121,6 +122,7 @@ site manual {
       chapter "Jarrah: values, types and functions"       { page = guide_jarrah_basics }
       chapter "Jarrah: structs, enums and matching"       { page = guide_jarrah_data }
       chapter "Jarrah: containers, loops, traits and faults" { page = guide_jarrah_flow }
+      chapter "Behaviour changes in 0.13.0" { page = guide_changes_0_13_0 }
       chapter "Moving from .ws to .jrh" { page = guide_moving_to_jarrah }
       chapter "The host API"                               { page = guide_host_api }
       chapter "The testlab"                                { page = guide_testlab }
