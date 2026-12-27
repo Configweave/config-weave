@@ -3,7 +3,7 @@ package "demo_users" {
 
   resource "user_present" {
     description = "Ensure a local user account exists"
-    script = "resources/user_present.ws"
+    script = "resources/user_present.jrh"
 
     param "name" {
       description = "Account name"
@@ -20,7 +20,7 @@ package "demo_users" {
   test "creates_a_user" {
     description = "user_present creates the account and is idempotent"
     image = "debian:12"
-    verify = "tests/user_verify.ws"
+    verify = "tests/user_verify.jrh"
 
     step "svc-account" {
       description = "Create the demo service account"

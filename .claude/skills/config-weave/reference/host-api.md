@@ -1,17 +1,17 @@
-# Host API: every module a wscript script can call
+# Host API: every module a Jarrah script can call
 
-The host API is the set of wscript modules config-weave registers for every
+The host API is the set of Jarrah modules config-weave registers for every
 script it runs: resource `check`/`apply`, gatherers, verify scripts and scenario
 drivers. A script reaches the host through these modules and nothing else. This
 file is the whole surface: a module, function, type or method absent here does
-not exist. Names and signatures follow `weave.wscripti`, the interface
-`config-weave wscripti` emits from the same Rust modules the binary registers.
+not exist. Names and signatures follow `weave.jrhi`, the interface
+`config-weave jrhi` emits from the same Rust modules the binary registers.
 
 ## Rules that apply to every module
 
 - **Import:** `use <module>` (`use fs`, `use shell`). A bare `use name` resolves
   to a registered host module first, so `use fs` always means the host module
-  even when a `lib/fs.ws` exists.
+  even when a `lib/fs.jrh` exists.
 - **Ambient types:** `Value`, `CheckResult`, `ApplyResult`, `CmdOutput`,
   `HttpResponse` and `ComObject` need no `use`. (`use value` is harmless and
   appears in examples.)
@@ -25,7 +25,7 @@ not exist. Names and signatures follow `weave.wscripti`, the interface
   and every call there returns `Err("the '<module>' module is only available on Windows…")`.
   Guard such calls with a step `condition` (`os.family == "windows"`) or in the
   script with `sys::family() == "windows"`.
-- **Fixed arity:** wscript functions have no optional parameters. Where a
+- **Fixed arity:** Jarrah functions have no optional parameters. Where a
   function takes an options `Value`, the argument is required: pass
   `Value::Null` for defaults or a `Value::Map` with only the listed keys. An
   unknown key is an `Err`.
@@ -42,9 +42,9 @@ This is the whole set of registered modules.
 | Module | Purpose | Platform | Source |
 |---|---|---|---|
 | `log` | structured logging at a level | all | config-weave |
-| `fs` | file and directory IO | all | config-weave (replaces wscript-std `fs`) |
+| `fs` | file and directory IO | all | config-weave (replaces jarrah-std `fs`) |
 | `path` | pure path-string manipulation | all | config-weave |
-| `shell` | run external commands | all | config-weave (replaces wscript-std `process`) |
+| `shell` | run external commands | all | config-weave (replaces jarrah-std `process`) |
 | `http` | HTTP client (rustls, no system TLS) | all | config-weave |
 | `hash` | SHA-256, SHA-512, MD5 digests | all | config-weave |
 | `encoding` | base64, UTF-8 and UTF-16LE bytes | all | config-weave |
@@ -54,12 +54,12 @@ This is the whole set of registered modules.
 | `sys` | OS and hardware facts | all | config-weave |
 | `data` | INI parse and serialize | all | config-weave |
 | `template` | Tera template rendering | all | config-weave |
-| `time` | clocks, sleep, ISO formatting | all | wscript-std |
-| `json` | JSON parse and serialize | all | wscript-std |
-| `toml` | TOML parse and serialize | all | wscript-std |
-| `xml` | XML parse and serialize | all | wscript-std |
-| `regex` | regular expressions | all | wscript-std |
-| `value` | the shared `Value` type (no functions) | all | wscript-std |
+| `time` | clocks, sleep, ISO formatting | all | jarrah-std |
+| `json` | JSON parse and serialize | all | jarrah-std |
+| `toml` | TOML parse and serialize | all | jarrah-std |
+| `xml` | XML parse and serialize | all | jarrah-std |
+| `regex` | regular expressions | all | jarrah-std |
+| `value` | the shared `Value` type (no functions) | all | jarrah-std |
 | `registry` | Windows registry | Windows only | config-weave |
 | `acl` | owner and DACL of files, directories, registry keys | Windows only | config-weave |
 | `service` | Windows services via the SCM | Windows only | config-weave |
@@ -72,7 +72,7 @@ and run against. Every other script sees the twenty-three modules above it.
 ### The Value type
 
 `Value` is the dynamic type every entry point receives and every data module
-returns. Its variants and methods, from `weave.wscripti`:
+returns. Its variants and methods, from `weave.jrhi`:
 
 ```rust
 enum Value { Null, Bool(bool), Int(int), Float(float), String(string), List(List[Value]), Map(Map[string, Value]) }
@@ -523,9 +523,9 @@ has no null. This is the whole surface.
 
 | Function | Signature | Notes |
 |---|---|---|
-| `parse` | `xml::parse(text: string) -> Result[Value, string]` | mapping below |
-| `to_string` | `xml::to_string(value: Value) -> Result[string, string]` | compact |
-| `to_string_pretty` | `xml::to_string_pretty(value: Value) -> Result[string, string]` | indented |
+| `parse` | `xml::parse(text: string) -> Result[Value, string]` | rejects malformed XML |
+| `to_string` | `xml::to_string(value: Value) -> Result[string, string]` | compact, rejects invalid XML names |
+| `to_string_pretty` | `xml::to_string_pretty(value: Value) -> Result[string, string]` | indented, rejects invalid XML names |
 
 Mapping: elements nest as maps keyed by element name, attributes under
 `@attrs`, text under `#text`, repeated same-name children become a list.
@@ -560,7 +560,7 @@ surface.
 
 `use registry`. Registered everywhere; on Linux and macOS every call returns
 `Err`. A key is a hive-prefixed path such as `HKLM\Software\Vendor\App`
-(in a wscript string literal: `"HKLM\\Software\\Vendor\\App"`). The hive
+(in a Jarrah string literal: `"HKLM\\Software\\Vendor\\App"`). The hive
 prefix is case-insensitive and accepts the short or the long name
 (`HKLM` or `HKEY_LOCAL_MACHINE`). This is the whole surface.
 
@@ -859,6 +859,6 @@ fn run(lab: Lab) -> Result[bool, string] {
 
 ## Not registered
 
-`use math`, `use process` and the wscript-std `fs` are not available: `math`
+`use math`, `use process` and the jarrah-std `fs` are not available: `math`
 and `process` fail to compile, and `use fs` is the config-weave module above.
-Replacements and the language features wscript leaves out: scripts.md.
+Replacements and the language features Jarrah leaves out: scripts.md.

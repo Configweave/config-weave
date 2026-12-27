@@ -1,9 +1,9 @@
 // Part III — Reference. Declared mode: reference.
-page ref_wscript_prelude {
+page ref_jarrah_prelude {
   sites = [:manual]
-  title = "wscript prelude"
+  title = "Jarrah prelude"
 
-  chapter_header "wscript prelude" {
+  chapter_header "Jarrah prelude" {
     kicker       = "Reference · reference"
     reading_time = "4 min read"
     updated      = "2026-09-02"
@@ -11,7 +11,7 @@ page ref_wscript_prelude {
   }
 
   p <<'PROSE'
-The prelude is the set of functions every script can call without a `use` line. The built-in types `Option[T]`, `Result[T, E]`, `List[T]`, `Map[K, V]` and `weak[T]` are also always in scope, as is every host-registered type such as `Value`, `CheckResult` and `ApplyResult`. The prelude's role in a script is explained in [wscript: values, types and functions](guide_wscript_basics).
+The prelude is the set of functions every script can call without a `use` line. The built-in types `Option[T]`, `Result[T, E]`, `List[T]`, `Map[K, V]` and `weak[T]` are also always in scope, as is every host-registered type such as `Value`, `CheckResult` and `ApplyResult`. The prelude's role in a script is explained in [Jarrah: values, types and functions](guide_jarrah_basics).
 PROSE
 
   h2 "print and println"
@@ -49,7 +49,7 @@ SRC
   }
 
   p <<'PROSE'
-Substitute the arguments into the `{}` placeholders of the template, in order. Write `{{` and `}}` for a literal brace. When the template is a literal, the compiler checks the placeholder count against the argument count and checks each format spec. A placeholder may carry a spec after a colon.
+Substitute the arguments into the `{}` placeholders of the template, in order. Write `{{` and `}}` for a literal brace. When the template is a literal, the compiler checks the placeholder count against the argument count and checks each format spec. For example, `fmt("{{}}", x)` gives `E0239` because the escaped braces leave no placeholder for `x`. A placeholder may carry a spec after a colon.
 PROSE
 
   table {
@@ -87,7 +87,7 @@ SRC
   }
 
   p <<'PROSE'
-Make a weak reference from a reference-typed value. The argument must be a reference type. Call `.upgrade()` on the result to get an `Option[T]`, which is `None` once every strong reference is gone. Use it to break reference cycles, which otherwise leak; see [memory](guide_wscript_flow).
+Make a weak reference from a reference-typed value. The argument must be a reference type. Call `.upgrade()` on the result to get an `Option[T]`, which is `None` once every strong reference is gone. Use it to break reference cycles, which otherwise leak; see [memory](guide_jarrah_flow).
 PROSE
 
   h2 "int"
@@ -101,7 +101,7 @@ SRC
   }
 
   p <<'PROSE'
-Convert to a 64-bit integer. A float truncates toward zero. A char gives its Unicode code point. There is no implicit numeric conversion in wscript, so this is the only way to add a float to an int.
+Convert to a 64-bit integer. A float truncates toward zero. A char gives its Unicode code point. There is no implicit numeric conversion in Jarrah, so this is the only way to add a float to an int.
 PROSE
 
   h2 "float"

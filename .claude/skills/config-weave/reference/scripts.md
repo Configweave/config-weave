@@ -1,4 +1,4 @@
-# Writing wscript scripts for config-weave
+# Writing Jarrah scripts for config-weave
 
 Everything needed to write a resource (`check` + `apply`), a gatherer (`gather`),
 a probe (`ready`), a test `verify` script or a scenario `run` script. The per-module function
@@ -205,7 +205,7 @@ is *reboot required*, else 0.
 
 ## A complete minimal resource script
 
-Declared in `package.wcl` as `script = "resources/file_present.ws"` with params
+Declared in `package.wcl` as `script = "resources/file_present.jrh"` with params
 `path` (string, required) and `content` (string, default `""`).
 
 ```rust
@@ -276,12 +276,12 @@ of any other name is a compile error at validation.
 
 | Module | Origin | Role |
 |---|---|---|
-| `value` | wscript-std | Accessor methods on `Value` (`get`, `as_string`, …). |
-| `json` | wscript-std | Parse and emit JSON to and from `Value`. |
-| `toml` | wscript-std | Parse and emit TOML. |
-| `xml` | wscript-std | Parse and emit XML. |
-| `regex` | wscript-std | Pattern matching. Every function takes `(pattern, text)` in that order. |
-| `time` | wscript-std | Clock and timestamp formatting. |
+| `value` | jarrah-std | Accessor methods on `Value` (`get`, `as_string`, …). |
+| `json` | jarrah-std | Parse and emit JSON to and from `Value`. |
+| `toml` | jarrah-std | Parse and emit TOML. |
+| `xml` | jarrah-std | Parse and emit XML. |
+| `regex` | jarrah-std | Pattern matching. Every function takes `(pattern, text)` in that order. |
+| `time` | jarrah-std | Clock and timestamp formatting. |
 | `log` | config-weave | Structured output at a level. |
 | `fs` | config-weave | Files and directories, metadata, glob, temp files, symlinks, ownership. |
 | `path` | config-weave | Join, split, normalise paths. |
@@ -310,30 +310,30 @@ Shared code lives in a package's own `pkgs/<pkg>/lib/` or the playbook's
 `lib/`, which every package can see.
 
 ```rust
-use helpers            // resolves helpers.ws by the order below
-use "./shared.ws"      // relative to the importing script; extension required
+use helpers            // resolves helpers.jrh by the order below
+use "./shared.jrh"      // relative to the importing script; extension required
 ```
 
 A bare `use name` resolves in this order and the first match wins:
 
 1. A registered host module. `use fs` is always the host module, even when
-   `lib/fs.ws` exists.
-2. The importing script's own directory, `<dir>/name.ws`.
+   `lib/fs.jrh` exists.
+2. The importing script's own directory, `<dir>/name.jrh`.
 3. The declaring package's `lib/`. A package can shadow a playbook-wide helper.
 4. The playbook's `lib/`.
 
 A helper's functions are called as `helpers::name`. Helper files are ordinary
-`.ws` scripts and may import each other; the whole graph compiles as one unit
+`.jrh` scripts and may import each other; the whole graph compiles as one unit
 and only the entry file exports. `config-weave validate` compiles every
-`lib/*.ws` whether imported or not, and reports an error inside a helper
+`lib/*.jrh` whether imported or not, and reports an error inside a helper
 against the helper's own file and line.
 
 ### Editor type-checking
 
-`config-weave wscripti [outdir]` emits `weave.wscripti` (the full host
+`config-weave jrhi [outdir]` emits `weave.jrhi` (the full host
 interface, generated from the same Rust modules the binary registers) and a
-starter `wscript.toml`. With both next to the scripts, `wscript check` and the
-wscript language server type-check against the exact config-weave surface.
+starter `jarrah.toml`. With both next to the scripts, `jarrah check` and the
+Jarrah language server type-check against the exact config-weave surface.
 
 ## The Value type
 
@@ -407,10 +407,10 @@ A `match` on the `Value` itself reads better when the script branches on the
 variant, for example a parameter accepted as either a string or a list of
 strings.
 
-## wscript essentials
+## Jarrah essentials
 
-wscript is statically typed and Rust-flavoured: Rust syntax without the borrow
-checker, lifetimes or user-defined generic types. Scripts use the `.ws`
+Jarrah is statically typed and Rust-flavoured: Rust syntax without the borrow
+checker, lifetimes or user-defined generic types. Scripts use the `.jrh`
 extension. Type errors, including a host function called with arguments in the
 wrong order, are reported when `config-weave validate` compiles the script.
 
@@ -460,6 +460,7 @@ let e = fmt("{:>8} {:.2} {:x}", "hi", 3.14159, 255)
   quantifier `[0-9]{4}` in a literal is written `[0-9]{{4}}`.
 - A format spec inside a hole is rejected. Padding, precision and hex are
   `fmt` only.
+- `fmt("{{}}", x)` gives `E0239` because escaped braces consume no argument.
 - For a literal template `fmt` checks the placeholder count against the
   argument count at compile time.
 
@@ -563,6 +564,7 @@ loop { if done { break } }
 
 ### Traits, operators, derives
 
+- Repeating a method name in a trait implementation gives `E0205`.
 - A trait is Rust syntax with Go-style satisfaction. `dyn Trait` selects a
   vtable; a concrete type coerces to `dyn Trait` implicitly at a typed boundary.
   No default method bodies, no trait inheritance.
@@ -648,8 +650,8 @@ the call site. Each table is the whole surface for its type.
 | `find` | `(needle: string) -> Option[int]` | character index of the first match |
 | `replace` | `(from: string, to: string) -> string` | every occurrence |
 | `repeat` | `(times: int) -> string` | |
-| `pad_left` | `(width: int, fill: string) -> string` | |
-| `pad_right` | `(width: int, fill: string) -> string` | |
+| `pad_left` | `(width: int, fill: string) -> string` | Fault above 64 MiB. |
+| `pad_right` | `(width: int, fill: string) -> string` | Fault above 64 MiB. |
 | `chars` | `() -> List[char]` | |
 | `slice` | `(start: int, end: int) -> string` | character indices, end exclusive |
 | `parse_int` | `() -> Option[int]` | `None` on a malformed number |
@@ -679,7 +681,7 @@ returns a negative, zero or positive `int`.
 | `any` | `(f: fn(T) -> bool) -> bool` | |
 | `all` | `(f: fn(T) -> bool) -> bool` | |
 | `count` | `(f: fn(T) -> bool) -> int` | |
-| `find` | `(f: fn(T) -> bool) -> Option[T]` | first match |
+| `find` | `(f: fn(T) -> bool) -> Option[T]` | first match. Changes to the list inside the callback affect the search |
 | `position` | `(f: fn(T) -> bool) -> Option[int]` | index of the first match |
 | `reverse` | `() -> unit` | in place |
 | `sort` | `() -> unit` | in place; `T: Ord` |
@@ -749,7 +751,7 @@ Every host function that can fail returns `Result[T, string]`.
 
 ## Not registered
 
-The wscript standard library's `math`, `process` and `fs` modules are not
+The Jarrah standard library's `math`, `process` and `fs` modules are not
 registered. `use math` or `use process` is a compile error at validation. `use
 fs` resolves to the config-weave `fs` module, which is a superset of the
 standard one, so nothing needs migrating.

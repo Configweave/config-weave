@@ -22,7 +22,7 @@ PROSE
 test "file_present_converges" {
   description = "file_present creates the file and is idempotent"
   image = "debian:12"
-  verify = "tests/file_present_verify.ws"
+  verify = "tests/file_present_verify.jrh"
 
   step "create" {
     description = "Create a marker file"
@@ -104,7 +104,7 @@ PROSE
   h2 "Scenarios"
 
   p <<'PROSE'
-Some convergence cannot be expressed as check, apply, apply on one machine. Promoting a Windows domain controller needs apply, reboot, apply again. Joining a member server needs a reachable domain controller on a second networked VM. For these a package declares a `scenario`: a vmlab lab plus a wscript driver script.
+Some convergence cannot be expressed as check, apply, apply on one machine. Promoting a Windows domain controller needs apply, reboot, apply again. Joining a member server needs a reachable domain controller on a second networked VM. For these a package declares a `scenario`: a vmlab lab plus a Jarrah driver script.
 PROSE
 
   code wcl {
@@ -113,7 +113,7 @@ PROSE
 scenario "ad_matrix" {
   description = "Forest, additional DC and a member join over real reboots"
   lab    = "tests/ad-lab"          // a directory holding a vmlab.wcl
-  script = "tests/ad_matrix.ws"
+  script = "tests/ad_matrix.jrh"
 }
 SRC
   }

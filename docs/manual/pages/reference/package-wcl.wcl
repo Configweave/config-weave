@@ -20,8 +20,8 @@ PROSE
       | "Location" | "`<playbook>/pkgs/<name>/package.wcl`" |
       | "System import" | "`<weave/package.wcl>`, appended by the engine" |
       | "Top-level block" | "`package \"name\" { … }`, exactly one per file" |
-      | "Scripts" | "`*.ws` files, referenced by path relative to the package directory" |
-      | "Shared helpers" | "`lib/*.ws`, importable with `use name` from this package's scripts" |
+      | "Scripts" | "`*.jrh` files, referenced by path relative to the package directory" |
+      | "Shared helpers" | "`lib/*.jrh`, importable with `use name` from this package's scripts" |
   }
 
   p <<'PROSE'
@@ -67,7 +67,7 @@ SRC
     source = <<'SRC'
 gatherer "os_info" {
   description = "Operating system facts"
-  script = "gatherers/os_info.ws"
+  script = "gatherers/os_info.jrh"
 
   param "detail" {
     description = "How much to collect"
@@ -97,7 +97,7 @@ PROSE
       | "Field" | "Type" | "Required" | "Meaning" |
       | "label" | "string" | "yes" | "The gatherer name, referenced as `package.gatherer`." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
-      | "`script`" | "string" | "yes" | "Path of the wscript file, relative to the package directory." |
+      | "`script`" | "string" | "yes" | "Path of the Jarrah file, relative to the package directory." |
       | "`param`" | "block, repeatable" | "no" | "Declared parameters. See [param](ref_package)." |
       | "`returns`" | "block, repeatable" | "no" | "Documented keys of the returned map. See [returns](ref_package)." |
   }
@@ -108,7 +108,7 @@ PROSE
     source = <<'SRC'
 resource "file_present" {
   description = "A file with the given content"
-  script = "resources/file_present.ws"
+  script = "resources/file_present.jrh"
   concurrency = "parallel"
 
   param "path" {
@@ -134,7 +134,7 @@ PROSE
       | "Field" | "Type" | "Required" | "Meaning" |
       | "label" | "string" | "yes" | "The resource name, referenced as `package.resource`." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
-      | "`script`" | "string" | "yes" | "Path of the wscript file, relative to the package directory." |
+      | "`script`" | "string" | "yes" | "Path of the Jarrah file, relative to the package directory." |
       | "`concurrency`" | "string" | "no, default `\"parallel\"`" | "The scheduling class. See [Concurrency classes](ref_package)." |
       | "`lock`" | "string" | "no" | "A lock group shared with other resources of this package. See [Lock groups](ref_package)." |
       | "`param`" | "block, repeatable" | "no" | "Declared parameters. See [param](ref_package)." |
@@ -146,7 +146,7 @@ PROSE
     source = <<'SRC'
 probe "http_ok" {
   description = "Ready once a URL answers with a 2xx status"
-  script = "probes/http_ok.ws"
+  script = "probes/http_ok.jrh"
 
   param "url" {
     description = "URL to request"
@@ -166,7 +166,7 @@ PROSE
       | "Field" | "Type" | "Required" | "Meaning" |
       | "label" | "string" | "yes" | "The probe name, referenced as `package.probe`. Shares a namespace with this package's resources and composites." |
       | "`description`" | "string" | "yes" | "One-line summary for the docs." |
-      | "`script`" | "string" | "yes" | "Path of the wscript file, relative to the package directory." |
+      | "`script`" | "string" | "yes" | "Path of the Jarrah file, relative to the package directory." |
       | "`param`" | "block, repeatable" | "no" | "Declared parameters. See [param](ref_package)." |
   }
 
@@ -314,7 +314,7 @@ SRC
 scenario "ad_matrix" {
   description = "Forest root, member join and a second DC over real reboots"
   lab = "labs/ad"
-  script = "scenarios/ad_matrix.ws"
+  script = "scenarios/ad_matrix.jrh"
 }
 SRC
   }
@@ -356,12 +356,12 @@ SRC
     source = <<'SRC'
 resource "package" {
   description = "An apk package"
-  script = "resources/package.ws"
+  script = "resources/package.jrh"
   lock = "apk-db"
 }
 resource "cache_updated" {
   description = "A fresh apk index"
-  script = "resources/cache_updated.ws"
+  script = "resources/cache_updated.jrh"
   lock = "apk-db"
 }
 SRC

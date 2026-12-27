@@ -14,7 +14,7 @@ page howto_add_resource {
 
   p <<'PROSE'
 Declare a new resource in an existing package and implement its `check` and
-`apply` functions in wscript against the host API, so a playbook step can
+`apply` functions in Jarrah against the host API, so a playbook step can
 invoke it. You need a playbook that already has a `pkgs/<name>/package.wcl`.
 The example adds a `file_present` resource; substitute your own name, params
 and script body.
@@ -36,7 +36,7 @@ PROSE
     source = <<'SRC'
 resource "file_present" {
   description = "Ensure a file exists with the given content"
-  script = "resources/file_present.ws"
+  script = "resources/file_present.jrh"
   concurrency = "parallel"
   param "path"    { description = "Absolute path"  type = "string"  required = true }
   param "content" { description = "File content"   type = "string"  default = "" }
@@ -60,7 +60,7 @@ value is a map of the step's properties, with defaults filled in.
 PROSE
 
   code rust {
-    filename = "pkgs/core/resources/file_present.ws"
+    filename = "pkgs/core/resources/file_present.jrh"
     source = <<'SRC'
 use value
 use fs
@@ -108,9 +108,9 @@ PROSE
 
   p <<'PROSE'
 To have your editor type-check the script against the real host surface, run
-`config-weave wscripti` in the playbook directory. It writes `weave.wscripti`
-and a `wscript.toml` that the wscript language server reads, so a misspelled
-host function is flagged as you type. [config-weave wscripti](cmd_wscripti)
+`config-weave jrhi` in the playbook directory. It writes `weave.jrhi`
+and a `jarrah.toml` that the Jarrah language server reads, so a misspelled
+host function is flagged as you type. [config-weave jrhi](cmd_jrhi)
 describes the output.
 PROSE
 

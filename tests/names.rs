@@ -54,13 +54,13 @@ fn playbook_with(body: &str, package_extra: &str) -> tempfile::TempDir {
 
   gatherer "facts" {{
     description = "Facts about a tool"
-    script = "facts.ws"
+    script = "facts.jrh"
     param "tool" {{ description = "Tool path" type = "string" required = true }}
   }}
 
   resource "file" {{
     description = "Writes a file"
-    script = "file.ws"
+    script = "file.jrh"
     param "path" {{ description = "Path" type = "string" required = true }}
     param "body" {{ description = "Content" type = "string" default = "" }}
     param "mode" {{
@@ -78,7 +78,7 @@ fn playbook_with(body: &str, package_extra: &str) -> tempfile::TempDir {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("facts.ws"),
+        pkg.join("facts.jrh"),
         r#"use value
 use fs
 
@@ -99,7 +99,7 @@ fn gather(params: Value) -> Value {
     )
     .unwrap();
     std::fs::write(
-        pkg.join("file.ws"),
+        pkg.join("file.jrh"),
         r#"use value
 use fs
 
@@ -220,7 +220,7 @@ fn validate_reports_every_place_that_a_run_evaluates() {
 
   probe "up" {
     description = "Never ready"
-    script = "pkgs/probe/up.ws"
+    script = "pkgs/probe/up.jrh"
   }
 
   play "p" {
@@ -244,7 +244,7 @@ fn validate_reports_every_place_that_a_run_evaluates() {
 "#,
     );
     std::fs::write(
-        dir.path().join("pkgs/probe/up.ws"),
+        dir.path().join("pkgs/probe/up.jrh"),
         "use value\n\nfn ready(params: Value) -> bool { false }\n",
     )
     .unwrap();

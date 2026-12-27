@@ -6,7 +6,7 @@
 
 The testlab talks to a guest from two places. `testlab::runner` drives a
 disposable instance through the three-run protocol. `hostapi::testlab` —
-the `testlab` wscript host module — drives several machines on behalf of a
+the `testlab` Jarrah host module — drives several machines on behalf of a
 scenario script. Both need the same facts: where the config-weave binary
 lives inside a guest, which shell runs a script there, how config-weave is
 invoked, and how its output is read back.

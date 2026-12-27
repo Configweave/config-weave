@@ -1,9 +1,9 @@
 // Part II — The guide. Declared mode: explanation.
-page guide_wscript_data {
+page guide_jarrah_data {
   sites = [:manual]
-  title = "wscript: structs, enums and matching"
+  title = "Jarrah: structs, enums and matching"
 
-  chapter_header "wscript: structs, enums and matching" {
+  chapter_header "Jarrah: structs, enums and matching" {
     kicker       = "The guide · explanation"
     reading_time = "6 min read"
     updated      = "2026-09-02"
@@ -11,7 +11,7 @@ page guide_wscript_data {
   }
 
   p <<'PROSE'
-This chapter covers the data-modelling half of wscript: structs with methods, enums with payloads, `match` with compile-time exhaustiveness checking, and the two built-in enums `Option[T]` and `Result[T, E]` with the `?` operator. Resource scripts lean on the last two constantly, because every host call that can fail returns a `Result` and every lookup that can miss returns an `Option`. The basics of values and functions are in [wscript: values, types and functions](guide_wscript_basics).
+This chapter covers the data-modelling half of Jarrah: structs with methods, enums with payloads, `match` with compile-time exhaustiveness checking, and the two built-in enums `Option[T]` and `Result[T, E]` with the `?` operator. Resource scripts lean on the last two constantly, because every host call that can fail returns a `Result` and every lookup that can miss returns an `Option`. The basics of values and functions are in [Jarrah: values, types and functions](guide_jarrah_basics).
 PROSE
 
   h2 "Structs and methods"
@@ -39,7 +39,7 @@ SRC
   }
 
   p <<'PROSE'
-A function in an `impl` block without `self` is an associated function, called as `Type::func(...)`. That is the constructor idiom. Because a struct is a reference type, mutating a field in place is visible through every alias, as described under [reference semantics](guide_wscript_basics).
+A function in an `impl` block without `self` is an associated function, called as `Type::func(...)`. That is the constructor idiom. Because a struct is a reference type, mutating a field in place is visible through every alias, as described under [reference semantics](guide_jarrah_basics).
 PROSE
 
   h2 "Enums"
@@ -116,7 +116,7 @@ PROSE
   h2 "Option and Result"
 
   p <<'PROSE'
-`Option[T]` and `Result[T, E]` are always available without an import. An `Option` is `Some(value)` or `None`. A `Result` is `Ok(value)` or `Err(error)`. Both are enums, so `match`, `if let` and `let-else` all apply to them. The methods are listed under [built-in methods](ref_wscript_methods): `is_some`, `is_none`, `unwrap`, `unwrap_or` and `expect` on an `Option`, and `is_ok`, `is_err`, `unwrap`, `unwrap_or`, `unwrap_err` and `expect` on a `Result`.
+`Option[T]` and `Result[T, E]` are always available without an import. An `Option` is `Some(value)` or `None`. A `Result` is `Ok(value)` or `Err(error)`. Both are enums, so `match`, `if let` and `let-else` all apply to them. The methods are listed under [built-in methods](ref_jarrah_methods): `is_some`, `is_none`, `unwrap`, `unwrap_or` and `expect` on an `Option`, and `is_ok`, `is_err`, `unwrap`, `unwrap_or`, `unwrap_err` and `expect` on a `Result`.
 PROSE
 
   p <<'PROSE'
@@ -142,7 +142,7 @@ PROSE
 
   callout "unwrap faults" {
     kind = :warning
-    body = "`unwrap()` on `None` or on `Err` raises a VM fault. In config-weave a fault ends the step with the Error status and a stack trace in the log. Where absence is expected, use `xs.get(i)`, `m.get(k)`, `unwrap_or`, or a `match`. See [faults](guide_wscript_flow)."
+    body = "`unwrap()` on `None` or on `Err` raises a VM fault. In config-weave a fault ends the step with the Error status and a stack trace in the log. Where absence is expected, use `xs.get(i)`, `m.get(k)`, `unwrap_or`, or a `match`. See [faults](guide_jarrah_flow)."
   }
 
   h2 "Matching on Value"

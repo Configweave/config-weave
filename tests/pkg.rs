@@ -44,7 +44,7 @@ fn fixture_remote(root: &Path) -> (String, PathBuf) {
 
   resource "widget" {
     description = "Ensure a widget exists"
-    script = "resources/widget.ws"
+    script = "resources/widget.jrh"
     concurrency = "parallel"
     param "name" { description = "Widget name" type = "string" required = true }
   }
@@ -52,7 +52,7 @@ fn fixture_remote(root: &Path) -> (String, PathBuf) {
 "#,
     )
     .unwrap();
-    std::fs::write(seed.join("pkgs/demo/resources/widget.ws"), "// stub\n").unwrap();
+    std::fs::write(seed.join("pkgs/demo/resources/widget.jrh"), "// stub\n").unwrap();
     push(&seed, "seed");
     (format!("file://{}", bare.display()), seed)
 }
@@ -125,7 +125,7 @@ fn pkg_lifecycle_against_a_local_fixture_repo() {
     );
     assert!(!stdout.contains("seeded"), "{stdout}");
     assert!(pb.join("pkgs/demo/package.wcl").exists());
-    assert!(pb.join("pkgs/demo/resources/widget.ws").exists());
+    assert!(pb.join("pkgs/demo/resources/widget.jrh").exists());
     let recorded = repo_wcl(&pb);
     assert!(recorded.contains("package \"demo\""), "{recorded}");
     assert!(recorded.contains("repo = \"fixture\""), "{recorded}");
@@ -147,7 +147,7 @@ fn pkg_lifecycle_against_a_local_fixture_repo() {
     assert!(stdout.contains("demo: up to date"), "{stdout}");
 
     // Remote moves; update re-copies and re-records.
-    std::fs::write(seed.join("pkgs/demo/resources/widget.ws"), "// improved\n").unwrap();
+    std::fs::write(seed.join("pkgs/demo/resources/widget.jrh"), "// improved\n").unwrap();
     push(&seed, "improve widget");
     let (code, stdout, stderr) = pkg(&pb, &["update", "demo"]);
     assert_eq!(code, 0, "{stderr}");
@@ -155,7 +155,7 @@ fn pkg_lifecycle_against_a_local_fixture_repo() {
         stdout.contains("demo: ") && stdout.contains(" -> "),
         "{stdout}"
     );
-    let script = std::fs::read_to_string(pb.join("pkgs/demo/resources/widget.ws")).unwrap();
+    let script = std::fs::read_to_string(pb.join("pkgs/demo/resources/widget.jrh")).unwrap();
     assert_eq!(script, "// improved\n");
     assert!(!repo_wcl(&pb).contains(commit), "commit was re-recorded");
 
@@ -463,7 +463,7 @@ fn links_inside_the_repo_are_copied_as_what_they_point_to() {
         "../../shared/deep/lib.txt",
         seed.join("pkgs/demo/lib_link.txt"),
     );
-    link("resources/widget.ws", seed.join("pkgs/demo/widget_link.ws"));
+    link("resources/widget.jrh", seed.join("pkgs/demo/widget_link.jrh"));
     // A link with a skipped name is skipped, wherever it points.
     link(tmp.path(), seed.join("pkgs/demo/target"));
     push(&seed, "links inside");
@@ -473,11 +473,11 @@ fn links_inside_the_repo_are_copied_as_what_they_point_to() {
     for (file, content) in [
         ("shared/deep/lib.txt", "shared\n"),
         ("lib_link.txt", "shared\n"),
-        ("widget_link.ws", "// stub\n"),
+        ("widget_link.jrh", "// stub\n"),
     ] {
         assert_eq!(std::fs::read_to_string(demo.join(file)).unwrap(), content);
     }
-    for name in ["shared", "lib_link.txt", "widget_link.ws"] {
+    for name in ["shared", "lib_link.txt", "widget_link.jrh"] {
         assert!(!demo.join(name).is_symlink(), "{name} was copied flat");
     }
     assert!(!demo.join("target").exists());

@@ -109,7 +109,7 @@ SRC
 
   p <<'PROSE'
 If you would rather build the binary yourself, clone the repository and build
-with cargo. The build fetches the WCL and wscript crates from GitHub, so it
+with cargo. The build fetches the WCL and Jarrah crates from GitHub, so it
 needs network access the first time.
 PROSE
 

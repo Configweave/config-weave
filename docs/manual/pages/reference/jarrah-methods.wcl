@@ -1,9 +1,9 @@
 // Part III — Reference. Declared mode: reference.
-page ref_wscript_methods {
+page ref_jarrah_methods {
   sites = [:manual]
-  title = "wscript built-in methods"
+  title = "Jarrah built-in methods"
 
-  chapter_header "wscript built-in methods" {
+  chapter_header "Jarrah built-in methods" {
     kicker       = "Reference · reference"
     reading_time = "8 min read"
     updated      = "2026-09-02"
@@ -11,7 +11,7 @@ page ref_wscript_methods {
   }
 
   p <<'PROSE'
-The compiler knows the methods of `string`, `List[T]`, `Map[K, V]`, `Option[T]`, `Result[T, E]` and `weak[T]` internally. They need no `use` line and cannot be extended from a script. In the signatures below `T`, `K`, `V` and `E` are the receiver's type arguments and `U` is inferred at the call site. How the containers behave is explained in [wscript: containers, loops, traits and faults](guide_wscript_flow).
+The compiler knows the methods of `string`, `List[T]`, `Map[K, V]`, `Option[T]`, `Result[T, E]` and `weak[T]` internally. They need no `use` line and cannot be extended from a script. In the signatures below `T`, `K`, `V` and `E` are the receiver's type arguments and `U` is inferred at the call site. How the containers behave is explained in [Jarrah: containers, loops, traits and faults](guide_jarrah_flow).
 PROSE
 
   h2 "string"
@@ -46,8 +46,8 @@ PROSE
       | "`find`" | "`(needle: string) -> Option[int]`" | "character index of the first match" |
       | "`replace`" | "`(from: string, to: string) -> string`" | "every occurrence" |
       | "`repeat`" | "`(times: int) -> string`" | "" |
-      | "`pad_left`" | "`(width: int, fill: string) -> string`" | "" |
-      | "`pad_right`" | "`(width: int, fill: string) -> string`" | "" |
+      | "`pad_left`" | "`(width: int, fill: string) -> string`" | "Padding above 64 MiB raises a fault." |
+      | "`pad_right`" | "`(width: int, fill: string) -> string`" | "Padding above 64 MiB raises a fault." |
       | "`chars`" | "`() -> List[char]`" | "" |
       | "`slice`" | "`(start: int, end: int) -> string`" | "character indices, end exclusive" |
       | "`parse_int`" | "`() -> Option[int]`" | "`None` on a malformed number" |
@@ -89,7 +89,7 @@ PROSE
       | "`any`" | "`(f: fn(T) -> bool) -> bool`" | "" |
       | "`all`" | "`(f: fn(T) -> bool) -> bool`" | "" |
       | "`count`" | "`(f: fn(T) -> bool) -> int`" | "" |
-      | "`find`" | "`(f: fn(T) -> bool) -> Option[T]`" | "first match" |
+      | "`find`" | "`(f: fn(T) -> bool) -> Option[T]`" | "first match. Changes to the list inside the callback affect the search" |
       | "`position`" | "`(f: fn(T) -> bool) -> Option[int]`" | "index of the first match" |
       | "`reverse`" | "`() -> unit`" | "in place" |
       | "`sort`" | "`() -> unit`" | "in place; `T: Ord`" |

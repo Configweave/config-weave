@@ -13,7 +13,7 @@ page ref_mod_regex {
   p <<'PROSE'
 `use regex` matches regular expressions against strings, so a script does
 not have to shell out to `grep` or `sed`. config-weave registers it from
-wscript-std. Patterns use Rust `regex` syntax: no backreferences, no
+jarrah-std. Patterns use Rust `regex` syntax: no backreferences, no
 lookaround, and matching runs in linear time. No function returns a
 `Result`. An invalid pattern is a runtime fault that surfaces as the step's
 Error status, because patterns are literals in practice and a script has no

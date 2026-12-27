@@ -597,7 +597,7 @@ mod tests {
 
   resource "touch" {
     description = "Create a file"
-    script = "resources/touch.ws"
+    script = "resources/touch.jrh"
     param "path" {
       description = "Where"
       type = "string"
@@ -632,7 +632,7 @@ mod tests {
         )
         .unwrap();
         std::fs::write(
-            pkg_dir.join("resources/touch.ws"),
+            pkg_dir.join("resources/touch.jrh"),
             r#"use value
 use fs
 
@@ -761,7 +761,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
 
   resource "file" {
     description = "A file"
-    script = "resources/file.ws"
+    script = "resources/file.jrh"
     param "path" {
       description = "Where"
       type = "string"
@@ -779,7 +779,7 @@ fn apply(params: Value) -> Result[ApplyResult, string] {
         )
         .unwrap();
         std::fs::write(
-            pkg_dir.join("resources/file.ws"),
+            pkg_dir.join("resources/file.jrh"),
             r#"use value
 
 fn check(params: Value) -> CheckResult {
@@ -896,7 +896,7 @@ fn apply(params: Value) -> ApplyResult {
     /// install dir with the running exe's siblings, and a data home.
     struct Layout {
         _dir: tempfile::TempDir,
-        ws: PathBuf,
+        root: PathBuf,
         dev_exe: PathBuf,
         install: PathBuf,
         data_home: PathBuf,
@@ -914,7 +914,7 @@ fn apply(params: Value) -> ApplyResult {
         std::fs::write(&dev_exe, elf(3)).unwrap();
         Layout {
             _dir: dir,
-            ws,
+            root: ws,
             dev_exe,
             install,
             data_home,
@@ -989,11 +989,11 @@ fn apply(params: Value) -> ApplyResult {
                 .join("config-weave/bin/config-weave-windows-x86_64.exe"),
             b"MZ",
         );
-        let dist = put(&l.ws.join("dist/config-weave-windows-x86_64.exe"), b"MZ");
+        let dist = put(&l.root.join("dist/config-weave-windows-x86_64.exe"), b"MZ");
         let r = roots(None, &l.dev_exe, &l.data_home);
         assert_eq!(locate_binary_in(None, GuestOs::Windows, &r).unwrap(), dist);
 
-        let env_bin = put(&l.ws.join("env.exe"), b"MZ");
+        let env_bin = put(&l.root.join("env.exe"), b"MZ");
         let r = roots(Some(&env_bin), &l.dev_exe, &l.data_home);
         assert_eq!(
             locate_binary_in(None, GuestOs::Windows, &r).unwrap(),
@@ -1011,8 +1011,8 @@ fn apply(params: Value) -> ApplyResult {
         let r = roots(None, &l.dev_exe, &l.data_home);
         let err = locate_binary_in(None, GuestOs::Windows, &r).unwrap_err();
         for p in [
-            l.ws.join("target-cross/x86_64-pc-windows-gnu/release/config-weave.exe"),
-            l.ws.join("dist/config-weave-windows-x86_64.exe"),
+            l.root.join("target-cross/x86_64-pc-windows-gnu/release/config-weave.exe"),
+            l.root.join("dist/config-weave-windows-x86_64.exe"),
             l.dev_exe.with_file_name("config-weave-windows-x86_64.exe"),
             l.data_home
                 .join("config-weave/bin/config-weave-windows-x86_64.exe"),

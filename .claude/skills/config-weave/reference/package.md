@@ -13,11 +13,11 @@ my-playbook/
       package.wcl               # exactly one `package "core" { … }`
       lib/                      # package-level helpers; shadows the playbook's lib/
       resources/
-        file_present.ws         # exports check() and apply()
+        file_present.jrh         # exports check() and apply()
       gatherers/
-        os_info.ws              # exports gather()
+        os_info.jrh              # exports gather()
       tests/
-        file_present_verify.ws  # optional verify() for a test
+        file_present_verify.jrh  # optional verify() for a test
       scenarios/                # optional run() drivers, plus labs/<name>/vmlab.wcl
 ```
 
@@ -27,11 +27,11 @@ my-playbook/
 | Package name | The `package` label must equal the directory name under `pkgs/` |
 | Reserved name | `weave` is the built-in package; a `pkgs/weave/` directory is rejected at load |
 | Script paths | Every `script`, `verify`, `setup` and `lab` path is relative to the package directory |
-| Script extension | `.ws` |
+| Script extension | `.jrh` |
 | Meaningful directories | Only `lib/` means anything to the engine; `resources/`, `gatherers/`, `tests/` are convention |
-| Helpers | `use helpers` resolves a registered host module first, then `pkgs/<pkg>/lib/helpers.ws`, then `<playbook>/lib/helpers.ws`; `use "./shared.ws"` is relative to the importing script and carries its extension |
+| Helpers | `use helpers` resolves a registered host module first, then `pkgs/<pkg>/lib/helpers.jrh`, then `<playbook>/lib/helpers.jrh`; `use "./shared.jrh"` is relative to the importing script and carries its extension |
 | Helper exports | Only the entry script exports entry points; a helper cannot supply `check` or `apply` |
-| Validation | `config-weave validate` compiles every `lib/*.ws`, imported or not |
+| Validation | `config-weave validate` compiles every `lib/*.jrh`, imported or not |
 | Qualified names | A playbook refers to `core.file_present`, `core.os_info`, `core.site` |
 | `secret()` | A validation error anywhere in a package or in a file it imports; packages hold no playbook-specific values |
 
@@ -43,13 +43,13 @@ package "core" {
 
   gatherer "os_info" {
     description = "Report basic operating system facts"
-    script = "gatherers/os_info.ws"
+    script = "gatherers/os_info.jrh"
     returns "family" { description = "Kernel family: linux or windows" type = "string" }
   }
 
   resource "file_present" {
     description = "Ensure a file exists with the given content"
-    script = "resources/file_present.ws"
+    script = "resources/file_present.jrh"
     concurrency = "parallel"              // parallel (default) | exclusive | global
 
     param "path" {
@@ -67,7 +67,7 @@ package "core" {
   test "file_present_converges" {
     description = "file_present creates the file and is idempotent"
     image = "debian:12"
-    verify = "tests/file_present_verify.ws"
+    verify = "tests/file_present_verify.jrh"
     step "create" {
       description = "Create a marker file"
       resource = "file_present"
@@ -136,7 +136,7 @@ The root block, exactly one per file. Resources, probes and composites share one
 ```wcl
 gatherer "os_info" {
   description = "Operating system facts"
-  script = "gatherers/os_info.ws"
+  script = "gatherers/os_info.jrh"
 
   param "detail" {
     description = "How much to collect"
@@ -158,7 +158,7 @@ The script exports `gather(params: Value) -> Value` or `gather(params: Value) ->
 | --- | --- | --- | --- | --- |
 | label | string | yes | | Gatherer name, referenced as `package.gatherer` |
 | `description` | string | yes | | One-line summary for the docs |
-| `script` | string | yes | | Path of the wscript file, relative to the package directory |
+| `script` | string | yes | | Path of the Jarrah file, relative to the package directory |
 | `param` | block, repeatable | no | none | Declared parameters |
 | `returns` | block, repeatable | no | none | Documented top-level keys of the returned map |
 
@@ -181,7 +181,7 @@ The script exports `check(params: Value)` and `apply(params: Value)`, each retur
 | --- | --- | --- | --- | --- |
 | label | string | yes | | Resource name, referenced as `package.resource` |
 | `description` | string | yes | | One-line summary for the docs |
-| `script` | string | yes | | Path of the wscript file, relative to the package directory |
+| `script` | string | yes | | Path of the Jarrah file, relative to the package directory |
 | `concurrency` | string | no | `"parallel"` | Scheduling class: `parallel`, `exclusive` or `global` |
 | `lock` | string | no | none | Lock group, scoped to this package: at most one step of any resource here naming the same lock runs at a time |
 | `param` | block, repeatable | no | none | Declared parameters |
@@ -191,7 +191,7 @@ The script exports `check(params: Value)` and `apply(params: Value)`, each retur
 ```wcl
 probe "http_ok" {
   description = "Ready once a URL answers with a 2xx status"
-  script = "probes/http_ok.ws"
+  script = "probes/http_ok.jrh"
   param "url" {
     description = "URL to request"
     type = "string"
@@ -206,7 +206,7 @@ A readiness check. A playbook step waits on it with `wait_for = "package.probe"`
 | --- | --- | --- | --- | --- |
 | label | string | yes | | Probe name, referenced as `package.probe`; shares the namespace with resources and composites |
 | `description` | string | yes | | One-line summary for the docs |
-| `script` | string | yes | | Path of the wscript file, relative to the package directory |
+| `script` | string | yes | | Path of the Jarrah file, relative to the package directory |
 | `param` | block, repeatable | no | none | Declared parameters |
 
 ### param
@@ -323,7 +323,7 @@ An isolated convergence test run by `config-weave test` in a disposable vmlab in
 scenario "ad_matrix" {
   description = "Forest root, member join and a second DC over real reboots"
   lab = "labs/ad"
-  script = "scenarios/ad_matrix.ws"
+  script = "scenarios/ad_matrix.jrh"
 }
 ```
 
@@ -353,8 +353,8 @@ Tighten-only rule: a step may declare a class tighter than its resource (`parall
 `exclusive` serialises one resource type. When several resources contend for one external lock (apk's or apt's database: `package`, `cache_updated`, `hold`), give each the same `lock = "<name>"`. At most one step holding a given lock runs at a time, across resource types. A step starts only when both its class and its lock allow; a step waiting on a lock does not hold up other ready steps. Lock names are scoped to the declaring package, so `linux_apk`'s `apk-db` and another package's `apk-db` are unrelated. `lock` is declared on the resource only; a step cannot set or change it, and a composite's inner steps take the lock of the resource they name.
 
 ```wcl
-resource "package"       { description = "…" script = "resources/package.ws"       lock = "apk-db" }
-resource "cache_updated" { description = "…" script = "resources/cache_updated.ws" lock = "apk-db" }
+resource "package"       { description = "…" script = "resources/package.jrh"       lock = "apk-db" }
+resource "cache_updated" { description = "…" script = "resources/cache_updated.jrh" lock = "apk-db" }
 ```
 
 ## The built-in `weave` package

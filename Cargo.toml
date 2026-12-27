@@ -18,7 +18,7 @@ name = "config-weave"
 version = "0.1.0"
 edition = "2024"
 license = "MIT"
-description = "Single-binary configuration management driven by WCL playbooks and wscript scripts"
+description = "Single-binary configuration management driven by WCL playbooks and Jarrah scripts"
 
 [dependencies]
 wcl_lang = { workspace = true }

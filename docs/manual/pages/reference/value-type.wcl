@@ -92,7 +92,7 @@ SRC
   }
 
   p <<'PROSE'
-Each conversion returns `Some` when the variant matches and `None` otherwise. `as_float` also accepts an `Int` and widens it. No other conversion coerces: `as_string` on an `Int` is `None`, and `as_int` on a `String` is `None`, so parse the string yourself with `parse_int` from [built-in methods](ref_wscript_methods).
+Each conversion returns `Some` when the variant matches and `None` otherwise. `as_float` also accepts an `Int` and widens it. No other conversion coerces: `as_string` on an `Int` is `None`, and `as_int` on a `String` is `None`, so parse the string yourself with `parse_int` from [built-in methods](ref_jarrah_methods).
 PROSE
 
   table {
