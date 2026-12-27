@@ -11,6 +11,8 @@ pub mod data;
 pub mod encoding;
 pub mod env;
 pub mod fs;
+#[cfg(target_os = "linux")]
+mod fswalk;
 pub mod hash;
 pub mod http;
 pub mod log;
