@@ -237,8 +237,7 @@ fn replace(
         0o600
     };
     let (temp, file) = create_temp(&target.dir, mode, names)?;
-    let done =
-        fill(file, content, old.as_ref(), opts).and_then(|()| rename(&temp, target));
+    let done = fill(file, content, old.as_ref(), opts).and_then(|()| rename(&temp, target));
     if done.is_err() {
         // SAFETY: an open descriptor and a NUL-terminated name.
         unsafe { libc::unlinkat(target.dir.as_raw_fd(), temp.as_ptr(), 0) };
