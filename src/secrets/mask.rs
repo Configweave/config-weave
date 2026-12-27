@@ -310,8 +310,13 @@ impl Scanner<'_> {
 
         if depth > 0 {
             // No end. After a literal, a later line is not the argument.
+            let after_literal = |bare| {
+                literal_end.is_some_and(|end| {
+                    end < bare && self.source[end..bare].contains('\n')
+                })
+            };
             if let Some(bare) = bare
-                && literal_end.is_none_or(|end| !self.source[end..bare].contains('\n'))
+                && !after_literal(bare)
             {
                 self.hide_rest_of_line(bare);
             }
@@ -539,6 +544,15 @@ mod tests {
             ("a = secret(\"hun\")!ter2\")", "a = secret(\"***\")***"),
             ("a = secret(hunter2\nb = 1", "a = secret(***\nb = 1"),
             (
+                "a = secret(hunter2\nb = \"x\"",
+                "a = secret(***\nb = \"***\"",
+            ),
+            (
+                "# secret(hunter2\nb = 1\nc = \"x\" d",
+                "# secret(***\nb = 1\nc = \"***\" d",
+            ),
+            ("a = \"secret(hun\" b", "a = \"secret(***"),
+            (
                 "a = secret(\n  hun\n  ter2\n)\nb",
                 "a = secret(\n  ***\n***\n***\nb",
             ),
@@ -592,6 +606,32 @@ mod tests {
                 let text = masked(&format!("a = {before} b = {call}\nc = 1"));
                 assert!(!text.contains("hun"), "{before} {call}: {text}");
                 assert!(!text.contains("ter2"), "{before} {call}: {text}");
+            }
+        }
+    }
+
+    /// Every playbook goes through here when it loads, so no text may panic.
+    #[test]
+    fn any_order_of_tokens_is_masked_line_by_line() {
+        let tokens = [
+            "secret", "(", ")", "\"", "'", "$\"", "${", "}", "<<X", "X", "\n", " ", "#", "\\",
+            "\u{e9}", ",", ".",
+        ];
+        for prefix in ["secret", "secret(", "\"secret("] {
+            for i in 0..tokens.len().pow(4) {
+                let mut source = prefix.to_string();
+                let mut left = i;
+                for _ in 0..4 {
+                    source.push_str(tokens[left % tokens.len()]);
+                    left /= tokens.len();
+                }
+                let m = MaskedSource::new(&source);
+                assert_eq!(
+                    m.text.matches('\n').count(),
+                    source.matches('\n').count(),
+                    "{source:?}"
+                );
+                assert_eq!(m.span((0, source.len())), (0, m.text.len()), "{source:?}");
             }
         }
     }
