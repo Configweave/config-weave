@@ -311,9 +311,7 @@ impl Scanner<'_> {
         if depth > 0 {
             // No end. After a literal, a later line is not the argument.
             let after_literal = |bare| {
-                literal_end.is_some_and(|end| {
-                    end < bare && self.source[end..bare].contains('\n')
-                })
+                literal_end.is_some_and(|end| end < bare && self.source[end..bare].contains('\n'))
             };
             if let Some(bare) = bare
                 && !after_literal(bare)
