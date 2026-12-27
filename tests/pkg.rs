@@ -463,7 +463,10 @@ fn links_inside_the_repo_are_copied_as_what_they_point_to() {
         "../../shared/deep/lib.txt",
         seed.join("pkgs/demo/lib_link.txt"),
     );
-    link("resources/widget.jrh", seed.join("pkgs/demo/widget_link.jrh"));
+    link(
+        "resources/widget.jrh",
+        seed.join("pkgs/demo/widget_link.jrh"),
+    );
     // A link with a skipped name is skipped, wherever it points.
     link(tmp.path(), seed.join("pkgs/demo/target"));
     push(&seed, "links inside");

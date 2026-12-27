@@ -1094,7 +1094,8 @@ mod tests {
         );
 
         assert!(
-            wd.staged_script(Path::new("/elsewhere/verify.jrh")).is_err(),
+            wd.staged_script(Path::new("/elsewhere/verify.jrh"))
+                .is_err(),
             "a script outside pkgs/ has no staged location"
         );
     }

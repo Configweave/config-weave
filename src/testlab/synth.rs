@@ -1011,7 +1011,8 @@ fn apply(params: Value) -> ApplyResult {
         let r = roots(None, &l.dev_exe, &l.data_home);
         let err = locate_binary_in(None, GuestOs::Windows, &r).unwrap_err();
         for p in [
-            l.root.join("target-cross/x86_64-pc-windows-gnu/release/config-weave.exe"),
+            l.root
+                .join("target-cross/x86_64-pc-windows-gnu/release/config-weave.exe"),
             l.root.join("dist/config-weave-windows-x86_64.exe"),
             l.dev_exe.with_file_name("config-weave-windows-x86_64.exe"),
             l.data_home

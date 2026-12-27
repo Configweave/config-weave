@@ -721,7 +721,11 @@ fn a_printed_pem_key_is_masked_in_every_output() {
         "    db_password = secret(\"{}\")",
         pem.replace('\n', "\\n")
     ));
-    std::fs::write(dir.path().join("pkgs/probe/resources/echo.jrh"), LEAKY_CHECK).unwrap();
+    std::fs::write(
+        dir.path().join("pkgs/probe/resources/echo.jrh"),
+        LEAKY_CHECK,
+    )
+    .unwrap();
     encrypt(dir.path());
     let env = pw(dir.path());
 
