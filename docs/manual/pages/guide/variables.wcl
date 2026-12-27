@@ -111,7 +111,7 @@ A value with several lines, such as a PEM key, is masked as a whole and line by 
 
 Other encodings are not masked. If a script prints a secret as base64, as hex, URL-encoded, or cut into parts of a line, the output shows it. Do not print those.
 
-An error about a playbook quotes the source line. A `secret()` value that is not encrypted yet is shown there as `***`. Generated docs show `secret(...)` and never the blob.
+An error about a playbook quotes the source line. A `secret()` value that is not encrypted yet is shown there as `***`. So is the argument of a call that is not written correctly, such as `secret('value')`, `secret(value)` or `secret "value"`. Where the end of the argument is not clear, the rest of the line is hidden too, and the message shows `***` where it would name a word of the argument. Generated docs show `secret(...)` and never the blob.
 PROSE
 
   h2 "Where to go next"

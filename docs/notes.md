@@ -258,6 +258,16 @@ imports, encrypted in place by a CLI command. Bindings fixed here:
   parse is quoted too. Line numbers stay right; a column after a masked
   value on the same line counts the mask, not the value. A `CWENC1` blob
   stays visible.
+  A call that is not written correctly is masked as well: `secret('x')`,
+  `secret(x)`, `secret "x"`. Where the end of the argument is not clear, the
+  rest of the line is hidden, because too much hidden is better than too
+  little; that also applies to text that only looks like a call. Every call
+  is masked from its own start, so an earlier `secret(` in a string cannot
+  shift the quotes of a later one. A message can name a word of such an
+  argument (`found identifier '…'`), also when it points into another file:
+  `secrets::sources` gives each file it reads to `mask::withhold`, and `Diag`
+  replaces the quoted words with `***`. A bare `secret x` counts as a call
+  only where an expression starts.
 
 ## Composites (post-v1 extension)
 
