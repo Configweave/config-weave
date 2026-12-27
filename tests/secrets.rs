@@ -269,6 +269,52 @@ fn an_error_beside_an_unencrypted_secret_does_not_quote_the_value() {
     }
 }
 
+/// A call that is not written correctly is an error of its own. Neither its
+/// source line nor its message shows the argument, and both still name the
+/// place and the kind of the error.
+#[test]
+fn an_error_for_a_wrongly_written_secret_does_not_quote_the_value() {
+    for (call, kind) in [
+        ("secret('hunter2x')", "unexpected character"),
+        ("secret(hunter2x)", "plain string literal"),
+        ("secret(hunter2x.y)", "plain string literal"),
+        ("secret(hunter2x y)", "found identifier '***'"),
+        ("secret \"hunter2x\"", "expected"),
+        ("secret 'hunter2x'", "unexpected character"),
+        ("secret hunter2x", "expected"),
+        ("secret(\"hunter2x)", "newline in string literal"),
+        ("\"secret(\" other = secret(\"hunter2x\")", "encrypted yet"),
+        ("\"secret(\" other = secret('hunter2x')", "unexpected character"),
+    ] {
+        let dir = fixture(&format!("    db_password = {call}"));
+        for args in [&["validate", "."][..], &["validate", ".", "--json"][..]] {
+            let (code, stdout, stderr) = run_in(dir.path(), args);
+            let out = format!("{stdout}{stderr}");
+            assert_eq!(code, 2, "{call}: {out}");
+            assert!(out.contains(kind), "{call}: {out}");
+            assert!(out.contains("playbook.wcl:"), "{call}: {out}");
+            assert!(out.contains("db_password = "), "{call}: {out}");
+            assert!(out.contains("***"), "{call}: {out}");
+            assert!(!out.contains("hunter2x"), "{call}: {out}");
+        }
+    }
+}
+
+/// An error in `playbook.wcl` can name a word of the file it imports.
+#[test]
+fn an_error_does_not_quote_a_wrongly_written_secret_of_an_import() {
+    for reach in REACHES {
+        let (dir, _) = import_fixture(reach, "secret(hunter2x)");
+        for args in [&["validate", "."][..], &["validate", ".", "--json"][..]] {
+            let (code, stdout, stderr) = run_in(dir.path(), args);
+            let out = format!("{stdout}{stderr}");
+            assert_eq!(code, 2, "{out}");
+            assert!(out.contains("plain string literal"), "{out}");
+            assert!(!out.contains("hunter2x"), "{out}");
+        }
+    }
+}
+
 #[test]
 fn a_secret_call_that_cannot_be_rewritten_is_rejected() {
     let dir = fixture("    other = \"x\"\n    db_password = secret(other)");

@@ -17,7 +17,7 @@ use wcl_lang::{Document, Environment};
 
 use crate::diag::{Diag, wcl_span};
 
-use super::rewrite;
+use super::{mask, rewrite};
 use super::scan::{self, SecretCall};
 
 /// One WCL file and the `secret()` calls in it.
@@ -50,6 +50,9 @@ impl Sources {
 /// Scan `source`, the text of the file at `path`, and every file it
 /// imports from disk. System imports (`import <…>`) are the vocabulary
 /// built into the binary, and hold no secrets.
+///
+/// From here on no diagnostic quotes what a wrongly written `secret()` in
+/// one of the files holds.
 pub fn collect(path: &Path, source: &str) -> Sources {
     let mut out = Sources::default();
     // Canonical paths, so a file reached twice is scanned (and rewritten)
@@ -57,6 +60,7 @@ pub fn collect(path: &Path, source: &str) -> Sources {
     let mut seen: HashSet<PathBuf> = wcl_lang::canonical_path(path).into_iter().collect();
     let mut queue = VecDeque::from([(path.to_path_buf(), source.to_string())]);
     while let Some((path, source)) = queue.pop_front() {
+        mask::withhold(&source);
         let ast = match wcl_lang::parse_for_edit(&source, path.display().to_string()) {
             Ok(ast) => ast,
             Err(e) => {

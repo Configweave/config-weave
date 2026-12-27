@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use miette::{Diagnostic, LabeledSpan, NamedSource, SourceSpan};
 
-use crate::secrets::mask::MaskedSource;
+use crate::secrets::mask::{self, MaskedSource};
 use crate::secrets::redact::scrub;
 
 /// One rendered diagnostic. The message is kept separately so `--json`
@@ -34,11 +34,13 @@ fn finish(message: String, rendered: String) -> Diag {
 
 /// Render `md` against the WCL text it points into, with the argument of
 /// every `secret()` in that text masked: a value nobody encrypted yet is
-/// not known to the redactor. The texts of `md` are scrubbed before
-/// rendering too, because miette wraps a long one, and a secret with a line
-/// break in it no longer matches.
+/// not known to the redactor. The texts of `md` lose what they quote from a
+/// wrongly written `secret()`. They are scrubbed before rendering too,
+/// because miette wraps a long one, and a secret with a line break in it no
+/// longer matches.
 fn finish_source(mut md: miette::MietteDiagnostic, name: &str, source: &str) -> Diag {
     let masked = MaskedSource::new(source);
+    let scrub = |text: &str| scrub(&masked.scrub_quoted(text));
     md.message = scrub(&md.message);
     md.help = md.help.map(|h| scrub(&h));
     for label in md.labels.iter_mut().flatten() {
@@ -63,7 +65,7 @@ fn mask_span(masked: &MaskedSource, span: &SourceSpan) -> SourceSpan {
 impl Diag {
     /// A diagnostic with no source context.
     pub fn bare(message: impl Into<String>) -> Diag {
-        let message = message.into();
+        let message = mask::scrub_withheld(&message.into());
         let rendered = format!("error: {message}");
         finish(message, rendered)
     }
@@ -172,6 +174,9 @@ fn mask_syntax_error(err: &mut wcl_lang::SyntaxError) {
     let masked = MaskedSource::new(err.src.inner());
     err.span = mask_span(&masked, &err.span);
     err.related_span = err.related_span.map(|s| mask_span(&masked, &s));
+    for text in [&mut err.message, &mut err.label, &mut err.related_label] {
+        *text = masked.scrub_quoted(text);
+    }
     let name = err.src.name().to_string();
     err.src = NamedSource::new(name, Arc::from(masked.text));
 }

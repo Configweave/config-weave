@@ -46,6 +46,10 @@ pub fn load(dir: &Path) -> Loaded {
     // Packages first: step properties validate against resource schemas.
     let packages = load_packages(dir, &mut diags);
 
+    // Only so that no error below quotes a wrongly written `secret()` from
+    // another file. `engine::validate` reports what is wrong with the calls.
+    crate::secrets::sources::collect(&playbook_path, &source);
+
     let with_import = vocab::with_import(&source, vocab::PLAYBOOK_IMPORT, false);
     // No password is bound yet, so a `secret()` that loading evaluates is an
     // error: `static_value` defers the ones that belong to run time, and any
