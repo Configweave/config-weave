@@ -344,7 +344,7 @@ a `pkgs/weave/` folder is rejected rather than allowed to shadow it.
   is empty (`Package::is_builtin`). That was the whole cost: `validate`,
   `list`, `docs` and the run path work unchanged, and only the testlab's
   package-copying had to learn to skip a package with no directory. A
-  `WeaveResolver::embedded` serves the shared `lib.ws` to the built-ins
+  `WeaveResolver::embedded` serves the shared `lib.jrh` to the built-ins
   and to nothing else.
 - **`weave.execute` is the guarded escape hatch** the `command_run`
   question in `config-weave-pkgs-proposals.md` left open. Two scripts: a
@@ -558,8 +558,8 @@ The decision and the rejected alternatives are ADR 0002
   hours. A `ready` call already running is not interrupted; the cancel
   lands at the next pause. In apply, dependents of a wait step that errors
   or is cancelled are `not run`, as for any dependency.
-- **Built-in probe `weave.command`** (`src/builtin/command.ws`, sharing
-  `lib.ws` with the `execute` resources): `command` is run on every
+- **Built-in probe `weave.command`** (`src/builtin/command.jrh`, sharing
+  `lib.jrh` with the `execute` resources): `command` is run on every
   attempt, exit 0 = ready, any other exit = not ready. `shell`, `cwd`,
   `env` as for `weave.execute`. Its `timeout` property kills one attempt
   (a killed attempt is a probe error) and is distinct from the step's
@@ -910,7 +910,7 @@ The decision and the rejected alternatives are ADR 0002
   module can therefore shadow a package helper that worked on the previous
   release, as `acl` did to the `lib/acl.ws` helpers in config-weave-pkgs
   in v0.9.0-alpha. Validation now fails on any package or playbook
-  `lib/<name>.ws` whose name is a host module, naming the file and the
+  `lib/<name>.jrh` (or an old ending) whose name is a host module, naming the file and the
   module, rather than leaving only the missing-item errors from its
   callers. Treat a new host module name as a possible breaking change for
   package libs.
@@ -943,8 +943,8 @@ The decision and the rejected alternatives are ADR 0002
   (used by the `serve-pkgs-docs` recipe) hands the emitted source to
   `wcl wdoc serve` after rendering — same binary resolution, blocks until
   the dev server exits; `--addr` passes through.
-- `wscript check`/LSP against the emitted `weave.wscripti` required a wscript-cli
-  fix (committed upstream): when a `wscript.toml` manifest exists, the CLI
+- `jarrah check`/LSP against the emitted `weave.jrhi` required a jarrah-cli
+  fix (committed upstream): when a `jarrah.toml` manifest exists, the CLI
   now type-checks against exactly the declared interfaces instead of
   overlaying them on its own stdlib, whose same-named `fs` shadowed the
   config-weave surface.
@@ -1321,13 +1321,34 @@ below). Bindings fixed here:
 
 ## wscript binding (PRD §6/§7)
 
-- **File extension: `.ws`.** Resource, gatherer, verify, scenario and
-  `lib/` scripts are all `*.ws`, matching vmlab (the other wscript host).
-  The PRD writes `.wscript`; that spelling is superseded. Only `lib/` scans
-  the extension (`engine/scripts.rs`) — every other path is a literal
-  `script =` / `verify =` string in WCL, so the extension is convention,
-  not contract. The two *interface* names keep their upstream wscript-cli
-  spelling and are **not** renamed: `weave.wscripti` and `wscript.toml`.
+- **File names: `.jrh`, and the old names with a warning (2026-12-27).**
+  wscript has the new name Jarrah, so a script ends in `.jrh`, the
+  interface file is `weave.jrhi`, the manifest `jarrah.toml` and the command
+  `config-weave jrhi`. The old endings `.ws` (ours, which Jarrah does not
+  know) and `.wscript` (the one in the PRD) work as before. Only a bare
+  `use name` and the scan of `lib/` look at the ending. A path that is
+  written out (`script =`, `verify =`, `use "./x.ws"`) loads exactly that
+  file, whatever its ending.
+  - `src/engine/old_names.rs` collects the old names in `compile_all`, one
+    entry for each file. `validate` gives one warning for each, with the
+    new name. Every other command that compiles the playbook (`check`,
+    `apply`, `test`, `docs`) gives one line for the whole run, with the
+    count and one example. The warnings go to stderr, or into the stream of
+    `--events-ndjson` as `warning` events. They change neither stdout nor
+    the exit code.
+  - The text and the code are those of Jarrah's `W0003`. Jarrah's own
+    diagnostics stay filtered out, because it warns again in each
+    compilation that loads the file and does not know `.ws`.
+  - With `x.jrh` and `x.ws` in one directory, `use x` takes the new one, and
+    the warning says that the old one is ignored. A file in `lib/` is
+    compiled with each ending, also when it is ignored.
+  - A run inside a test machine does not repeat the warning: `__gather` and
+    `__verify` never give it, and the testlab removes the line from the
+    stderr of the engine runs. That is a filter on the host and not a flag,
+    because the binary in the machine can be an older one.
+  - `config-weave jrhi` writes no `jarrah.toml` beside a `wscript.toml`. It
+    leaves the old file as it is and says what to rename. `config-weave
+    wscripti` is a hidden command that does the same with a warning.
 - Script entry points accept two signatures each: plain
   (`fn check(params: Value) -> CheckResult`) or fallible
   (`-> Result[CheckResult, string]`), because `?` requires a `Result`
@@ -1339,11 +1360,12 @@ below). Bindings fixed here:
   replaces `ctx.compile(src)` everywhere; the whole import graph becomes
   one `CompiledUnit` of which only the entry file exports functions, so
   the entry-point contracts are unchanged.
-  - **`WeaveResolver`, not wscript's `FsResolver`.** The upstream one
-    resolves a bare `use name` to `{name}.wscript`; this repo standardised
-    on `.ws`, so resolution is re-implemented over that extension.
+  - **`WeaveResolver`, not Jarrah's `FsResolver`.** The upstream one does
+    not know our old ending `.ws`, so resolution is re-implemented here. In
+    each directory a bare `use name` tries `{name}.jrh`, `{name}.ws` and
+    `{name}.wscript`, before it goes to the next directory.
     Everything else matches upstream: a registered host module wins over a
-    file (so `use fs` still means the host API even with a `lib/fs.ws`
+    file (so `use fs` still means the host API even with a `lib/fs.jrh`
     present), then the importing file's own directory, then each root.
     Roots are the declaring package's `lib/` then the playbook's, per
     PRD §6.

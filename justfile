@@ -76,7 +76,7 @@ test-pkgs: build
 		cross build --release --target x86_64-unknown-linux-musl
 	CARGO_TARGET_DIR=target-cross \
 		cross build --release --target x86_64-pc-windows-gnu
-	target/debug/config-weave wscripti {{pkgs_dir}}
+	target/debug/config-weave jrhi {{pkgs_dir}}
 	target/debug/config-weave validate {{pkgs_dir}}
 	target/debug/config-weave test {{pkgs_dir}} \
 		--binary target-cross/x86_64-unknown-linux-musl/release/config-weave \

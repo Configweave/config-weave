@@ -298,7 +298,7 @@ pub struct ProbeDecl {
 /// `File`; the built-in `weave` package carries its scripts in the binary.
 #[derive(Debug, Clone)]
 pub enum ScriptSource {
-    /// Absolute path to a `.ws` file.
+    /// Absolute path to a script file (`.jrh`, or an old ending).
     File(PathBuf),
     /// A script compiled into config-weave, under the name it is declared
     /// and imported by.
