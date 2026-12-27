@@ -126,7 +126,7 @@ unchanged. This is the whole surface.
 | `read_bytes_with` | `fs::read_bytes_with(path: string, opts: Value) -> Result[List[int], string]` | `read_bytes` with the same options as `read_with` |
 | `write` | `fs::write(path: string, content: string) -> Result[unit, string]` | replaces contents; an existing file keeps its owner and mode; atomic on Unix (temporary file, then rename), direct where the target cannot be renamed over (bind mount), has other hard links, or on Windows |
 | `write_bytes` | `fs::write_bytes(path: string, bytes: List[int]) -> Result[unit, string]` | as `write`; a value outside 0 to 255 is `Err` and the file is unchanged |
-| `write_with` | `fs::write_with(path: string, content: string, opts: Value) -> Result[unit, string]` | `write` with options `{follow_symlinks: bool, mode: Value}` (`Value::Null` = `write`); `mode` (Unix only, `Err` on Windows; values as for `chmod`) sets the permission bits of a file that the call creates, an existing file keeps its mode; `follow_symlinks` defaults to `true`, `false` refuses a final symlink with `Err` and leaves its target untouched (Unix: `O_NOFOLLOW`, race-free; Windows: check then open, not atomic); unknown key is `Err` |
+| `write_with` | `fs::write_with(path: string, content: string, opts: Value) -> Result[unit, string]` | `write` with options `{follow_symlinks: Value, mode: Value, owner: Value, group: Value}` (`Value::Null` = `write`); `mode` (Unix only, `Err` on Windows; values as for `chmod`) sets the permission bits of a file that the call creates, an existing file keeps its mode; `follow_symlinks` defaults to `true`, `false` refuses a final symlink with `Err` and leaves its target untouched (Unix: `O_NOFOLLOW`, race-free; Windows: check then open, not atomic); `"never"` and `"trusted"` (Linux only) check every part of the path, see below; unknown key is `Err` |
 | `write_bytes_with` | `fs::write_bytes_with(path: string, bytes: List[int], opts: Value) -> Result[unit, string]` | `write_bytes` with the same options as `write_with` |
 | `append` | `fs::append(path: string, content: string) -> Result[unit, string]` | creates the file when absent; `write`, `write_bytes` and `append` follow a final symlink |
 | `copy` | `fs::copy(from: string, to: string) -> Result[unit, string]` | one file |
@@ -148,6 +148,36 @@ unchanged. This is the whole surface.
 | `read_link` | `fs::read_link(path: string) -> Result[string, string]` | the target of a symlink |
 | `chown` | `fs::chown(path: string, owner: Value, group: Value) -> Result[unit, string]` | Unix only (`Err` on Windows); each of `owner`/`group` is `Value::String(name)`, `Value::Int(id)` or `Value::Null` to leave it unchanged; unknown name is `Err("unknown owner '<name>'")`; does not follow a final symlink |
 | `chmod` | `fs::chmod(path: string, mode: Value) -> Result[unit, string]` | Unix only (`Err` on Windows); `mode` is `Value::Int(448)` (= `0o700`) or `Value::String` of octal digits (`"700"`, `"0700"`); other values or a mode above `0o7777` are `Err`; refuses a final symlink with `Err` instead of following it |
+
+### `follow_symlinks` `"never"` and `"trusted"`
+
+Values for `fs::write_with` and `fs::write_bytes_with`, for a root-run write
+below a directory of another user. Linux only, `Err` on Windows.
+
+| Value | A symlink in any part of the path |
+|---|---|
+| `Value::String("never")` | is `Err` |
+| `Value::String("trusted")` | is followed when it belongs to root or the running account; one of another user only when the directory that gets the file belongs to that same user, and never from a sticky, world-writable directory; else `Err` |
+
+- Each part is opened relative to the open directory before it, and the file
+  is created and renamed there, so the checks have no race.
+- `owner` and `group` (values as for `chown`) work only with these two values.
+  `mode`, `owner` and `group` then also apply to an existing file and are set
+  before the contents are written: call no `chmod` or `chown` after it. What is
+  left out, an existing file keeps. A new owner or group without a `mode` drops
+  the setuid and setgid bits.
+- Always a rename, never a direct write: a bind mount or a target that is not a
+  regular file is `Err`, and a hard link is detached. The parent directory must
+  exist.
+
+```rust
+let opts = Value::Map(#{
+    "follow_symlinks": Value::String("trusted"),
+    "mode": Value::String("0600"),
+    "owner": Value::String("alice"),
+})
+fs::write_with("/home/alice/.config/app/token", token, opts)?
+```
 
 ### `fs::metadata` map keys
 
