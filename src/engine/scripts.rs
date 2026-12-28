@@ -14,7 +14,7 @@
 //! the whole import graph compiles to one unit, of which only the entry
 //! file's functions are exported — so the contracts above are unaffected.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -187,13 +187,69 @@ pub struct ScriptSet {
     pub probes: HashMap<String, CompiledProbe>,
 }
 
+/// Only explicit validation requests compiler diagnostics. The other
+/// commands still need the summary of old script names.
+#[derive(Default)]
+pub struct ScriptWarnings {
+    pub old_names: OldNames,
+    compiler: Option<BTreeMap<(PathBuf, u32, String), String>>,
+}
+
+impl ScriptWarnings {
+    pub fn for_validate() -> Self {
+        Self {
+            compiler: Some(BTreeMap::new()),
+            ..Self::default()
+        }
+    }
+
+    pub fn messages(&self) -> impl Iterator<Item = String> {
+        self.old_names
+            .warnings()
+            .chain(self.compiler.iter().flat_map(|m| m.values().cloned()))
+    }
+
+    fn record(
+        &mut self,
+        diags: &[jarrah::Diagnostic],
+        sources: &[(String, String)],
+        map: &jarrah::SourceMap,
+    ) {
+        let Some(messages) = &mut self.compiler else {
+            return;
+        };
+        for d in diags {
+            // OldNames handles W0003, including files the resolver passed over.
+            if d.severity != jarrah::Severity::Warning || d.code == "W0003" {
+                continue;
+            }
+            // A helper's global offset changes with each importing script.
+            let Some((info, offset)) = map.local(d.span.lo) else {
+                continue;
+            };
+            let Some((_, source)) = sources.iter().find(|(p, _)| *p == info.path) else {
+                continue;
+            };
+            let path = Path::new(&info.path);
+            let file = path.canonicalize().unwrap_or_else(|_| path.to_owned());
+            let message = format!("[{}] {}", d.code, d.message);
+            let key = (file, offset, message.clone());
+            messages.entry(key).or_insert_with(|| {
+                let prefix = &source.as_bytes()[..offset as usize];
+                let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
+                crate::secrets::redact::scrub(&format!("{}:{line}: {message}", path.display()))
+            });
+        }
+    }
+}
+
 /// Compile all scripts; either every script compiles and satisfies its
-/// contract, or the full diagnostic list comes back. Either way `old_names`
-/// gets the scripts whose file has an old name.
+/// contract, or the full diagnostic list comes back. Either way `warnings`
+/// collects non-fatal diagnostics.
 pub fn compile_all(
     pb: &Playbook,
     ctx: &Context,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) -> Result<ScriptSet, Vec<Diag>> {
     let mut diags = Vec::new();
     let mut resources = HashMap::new();
@@ -216,7 +272,7 @@ pub fn compile_all(
         for res in pkg.resources.values() {
             let path = res.script.display_path();
             if let Some((unit, source)) =
-                compile_script(ctx, &resolver, &res.script, &mut diags, old_names)
+                compile_script(ctx, &resolver, &res.script, &mut diags, warnings)
             {
                 let check = entry_kind::<CheckResult>(&unit, "check", &path, &source, &mut diags);
                 let apply = entry_kind::<ApplyResult>(&unit, "apply", &path, &source, &mut diags);
@@ -231,7 +287,7 @@ pub fn compile_all(
         for g in pkg.gatherers.values() {
             let path = g.script.display_path();
             if let Some((unit, source)) =
-                compile_script(ctx, &resolver, &g.script, &mut diags, old_names)
+                compile_script(ctx, &resolver, &g.script, &mut diags, warnings)
             {
                 let gather = entry_kind::<DynValue>(&unit, "gather", &path, &source, &mut diags);
                 if let Some(gather) = gather {
@@ -243,7 +299,7 @@ pub fn compile_all(
             }
         }
         for p in pkg.probes.values() {
-            if let Some(probe) = compile_probe(ctx, &resolver, &p.script, &mut diags, old_names) {
+            if let Some(probe) = compile_probe(ctx, &resolver, &p.script, &mut diags, warnings) {
                 probes.insert(format!("{}.{}", pkg.name, p.name), probe);
             }
         }
@@ -251,7 +307,7 @@ pub fn compile_all(
             let Some(script) = &t.verify else {
                 continue;
             };
-            if let Some((unit, source)) = compile_one(ctx, &resolver, script, &mut diags, old_names)
+            if let Some((unit, source)) = compile_one(ctx, &resolver, script, &mut diags, warnings)
             {
                 entry_kind::<bool>(&unit, "verify", script, &source, &mut diags);
             }
@@ -259,19 +315,19 @@ pub fn compile_all(
         for s in &pkg.scenarios {
             let sctx = scenario_ctx.get_or_insert_with(crate::hostapi::scenario_context);
             if let Some((unit, source)) =
-                compile_one(sctx, &resolver, &s.script, &mut diags, old_names)
+                compile_one(sctx, &resolver, &s.script, &mut diags, warnings)
             {
                 check_run_contract(&unit, &s.script, &source, &mut diags);
             }
         }
         if !pkg.is_builtin() {
-            compile_lib(ctx, &resolver, &pkg.dir.join("lib"), &mut diags, old_names);
+            compile_lib(ctx, &resolver, &pkg.dir.join("lib"), &mut diags, warnings);
         }
     }
     // Playbook-level helpers see only each other; playbook probes see them.
     let root_resolver = WeaveResolver::new(vec![pb.root.join("lib")]);
     for p in pb.probes.values() {
-        if let Some(probe) = compile_probe(ctx, &root_resolver, &p.script, &mut diags, old_names) {
+        if let Some(probe) = compile_probe(ctx, &root_resolver, &p.script, &mut diags, warnings) {
             probes.insert(p.name.clone(), probe);
         }
     }
@@ -280,7 +336,7 @@ pub fn compile_all(
         &root_resolver,
         &pb.root.join("lib"),
         &mut diags,
-        old_names,
+        warnings,
     );
 
     if diags.is_empty() {
@@ -299,10 +355,10 @@ fn compile_probe(
     resolver: &WeaveResolver,
     script: &ScriptSource,
     diags: &mut Vec<Diag>,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) -> Option<CompiledProbe> {
     let path = script.display_path();
-    let (unit, source) = compile_script(ctx, resolver, script, diags, old_names)?;
+    let (unit, source) = compile_script(ctx, resolver, script, diags, warnings)?;
     let ready = entry_kind::<bool>(&unit, "ready", &path, &source, diags)?;
     Some(CompiledProbe { unit, ready })
 }
@@ -317,14 +373,14 @@ fn compile_one(
     resolver: &WeaveResolver,
     path: &Path,
     diags: &mut Vec<Diag>,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) -> Option<(CompiledUnit, String)> {
     compile_script(
         ctx,
         resolver,
         &ScriptSource::File(path.to_path_buf()),
         diags,
-        old_names,
+        warnings,
     )
 }
 
@@ -336,10 +392,10 @@ fn compile_script(
     resolver: &WeaveResolver,
     script: &ScriptSource,
     diags: &mut Vec<Diag>,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) -> Option<(CompiledUnit, String)> {
-    old_names.loaded(&script.display_path());
-    compile_source(ctx, resolver, script, diags, old_names)
+    warnings.old_names.loaded(&script.display_path());
+    compile_source(ctx, resolver, script, diags, warnings)
 }
 
 /// `compile_script` without a look at the name of the script itself, only at
@@ -349,7 +405,7 @@ fn compile_source(
     resolver: &WeaveResolver,
     script: &ScriptSource,
     diags: &mut Vec<Diag>,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) -> Option<(CompiledUnit, String)> {
     let path = script.display_path();
     let source = match script.read() {
@@ -366,14 +422,22 @@ fn compile_source(
     };
     // The first source is the script itself.
     for (import, _) in sources.iter().skip(1) {
-        old_names.loaded(Path::new(import));
+        warnings.old_names.loaded(Path::new(import));
     }
     for (used, old) in resolver.passed_over.lock().unwrap().drain(..) {
-        old_names.ignored(&old, &used);
+        warnings.old_names.ignored(&old, &used);
     }
     match result {
-        Ok(compiled) => Some((compiled.unit, source)),
+        Ok(compiled) => {
+            warnings.record(
+                &compiled.warnings,
+                &compiled.sources,
+                &compiled.unit.source_map,
+            );
+            Some((compiled.unit, source))
+        }
         Err(failure) => {
+            warnings.record(&failure.diags, &failure.sources, &failure.source_map);
             // Spans address the whole import graph, so the source map
             // decides which file each diagnostic is rendered against.
             diags.extend(Diag::from_jarrah(
@@ -398,7 +462,7 @@ fn compile_lib(
     resolver: &WeaveResolver,
     dir: &Path,
     diags: &mut Vec<Diag>,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
 ) {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return;
@@ -411,17 +475,17 @@ fn compile_lib(
     paths.sort();
     for path in &paths {
         for old in old_names::passed_over(path) {
-            old_names.ignored(&old, path);
+            warnings.old_names.ignored(&old, path);
         }
     }
     for path in paths {
-        old_names.in_lib(&path);
+        warnings.old_names.in_lib(&path);
         if let Some(diag) = shadowed_by_host_module(ctx, &path) {
             diags.push(diag);
             continue;
         }
         let script = ScriptSource::File(path);
-        compile_source(ctx, resolver, &script, diags, old_names);
+        compile_source(ctx, resolver, &script, diags, warnings);
     }
 }
 

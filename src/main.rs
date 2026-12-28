@@ -14,7 +14,7 @@ mod secrets;
 mod testlab;
 mod vocab;
 
-use engine::old_names::OldNames;
+use engine::scripts::ScriptWarnings;
 use engine::status::Mode;
 use engine::vars::{Origin, VarStore};
 
@@ -115,7 +115,12 @@ enum Command {
     /// List all plays defined in the playbook.
     List { playbook_dir: PathBuf },
     /// Full validation pipeline, no execution.
-    Validate { playbook_dir: PathBuf },
+    Validate {
+        playbook_dir: PathBuf,
+        /// Emit warnings as newline-delimited JSON events on stderr.
+        #[arg(long)]
+        events_ndjson: bool,
+    },
     /// Run package convergence tests in disposable instances.
     Test {
         playbook_dir: PathBuf,
@@ -313,7 +318,10 @@ fn main() -> ExitCode {
         }
     };
     let code = match &cli.command {
-        Command::Validate { playbook_dir } => cmd_validate(&cli, playbook_dir),
+        Command::Validate {
+            playbook_dir,
+            events_ndjson,
+        } => cmd_validate(&cli, playbook_dir, *events_ndjson),
         Command::List { playbook_dir } => cmd_list(&cli, playbook_dir),
         Command::Pkg { dir, action } => pkgrepo::cmd_pkg(dir, action),
         Command::Secrets { action } => cmd_secrets(&cli, action),
@@ -445,19 +453,19 @@ fn load_validated(
     dir: &std::path::Path,
     events_ndjson: bool,
 ) -> Result<model::Playbook, Vec<Diag>> {
-    let mut old_names = OldNames::default();
-    let result = load_validated_with(dir, &mut old_names, |_| Vec::new());
-    if let Some(message) = old_names.summary() {
+    let mut warnings = ScriptWarnings::default();
+    let result = load_validated_with(dir, &mut warnings, |_| Vec::new());
+    if let Some(message) = warnings.old_names.summary() {
         warn(&message, events_ndjson);
     }
     result
 }
 
 /// [`load_validated`] with a further stage, whose findings are reported
-/// together with the others. The caller warns about `old_names`.
+/// together with the others. The caller warns about `warnings`.
 fn load_validated_with(
     dir: &std::path::Path,
-    old_names: &mut OldNames,
+    warnings: &mut ScriptWarnings,
     stage: impl FnOnce(&model::Playbook) -> Vec<Diag>,
 ) -> Result<model::Playbook, Vec<Diag>> {
     let loaded: model::Loaded = model::load(dir);
@@ -465,7 +473,7 @@ fn load_validated_with(
     let Some(pb) = loaded.playbook else {
         return Err(diags);
     };
-    diags.extend(engine::validate(&pb, old_names));
+    diags.extend(engine::validate(&pb, warnings));
     diags.extend(stage(&pb));
     if diags.is_empty() { Ok(pb) } else { Err(diags) }
 }
@@ -497,17 +505,21 @@ macro_rules! load_or_exit {
 
 /// Full validation, plus the names that only a run would read. The command
 /// line's overrides count as known names.
-fn validate_all(cli: &Cli, dir: &std::path::Path) -> Result<model::Playbook, Vec<Diag>> {
+fn validate_all(
+    cli: &Cli,
+    dir: &std::path::Path,
+    events_ndjson: bool,
+) -> Result<model::Playbook, Vec<Diag>> {
     let store = override_store(cli)?;
-    let mut old_names = OldNames::default();
-    let result = load_validated_with(dir, &mut old_names, |pb| {
+    let mut warnings = ScriptWarnings::for_validate();
+    let result = load_validated_with(dir, &mut warnings, |pb| {
         for message in undeclared_vars(cli, pb) {
-            warn(&message, false);
+            warn(&message, events_ndjson);
         }
         engine::names::check(pb, &store)
     });
-    for message in old_names.warnings() {
-        warn(&message, false);
+    for message in warnings.messages() {
+        warn(&message, events_ndjson);
     }
     result
 }
@@ -544,8 +556,8 @@ fn warn(message: &str, events_ndjson: bool) {
     }
 }
 
-fn cmd_validate(cli: &Cli, dir: &std::path::Path) -> u8 {
-    match validate_all(cli, dir) {
+fn cmd_validate(cli: &Cli, dir: &std::path::Path, events_ndjson: bool) -> u8 {
+    match validate_all(cli, dir, events_ndjson) {
         Ok(pb) => {
             let steps: usize = pb.plays.iter().map(|p| p.steps().len()).sum();
             if cli.json {
@@ -1005,8 +1017,8 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
     }
 
     // No warning about old file names: the run on the host gives it.
-    let mut old_names = OldNames::default();
-    let pb = match load_validated_with(dir, &mut old_names, |_| Vec::new()) {
+    let mut warnings = ScriptWarnings::default();
+    let pb = match load_validated_with(dir, &mut warnings, |_| Vec::new()) {
         Ok(pb) => pb,
         Err(diags) => {
             print_diags(&diags);
@@ -1044,7 +1056,7 @@ fn cmd_gather_one(dir: &std::path::Path, gatherer: &str, params_json: Option<&st
     }
 
     let ctx = hostapi::context();
-    let scripts = match engine::scripts::compile_all(&pb, &ctx, &mut old_names) {
+    let scripts = match engine::scripts::compile_all(&pb, &ctx, &mut warnings) {
         Ok(s) => s,
         Err(diags) => {
             print_diags(&diags);
