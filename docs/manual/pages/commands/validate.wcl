@@ -34,6 +34,8 @@ SRC
 
   p "All [global options](cmd_root) apply. `--json` switches the summary to a JSON object with `ok`, `playbook`, `version`, `packages`, `plays`, `steps` and a `diags` list. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables, so pass the flags that the run will get. A `--var` whose name the playbook does not declare gives a warning. The password options are accepted but not consulted."
 
+  p "Jarrah compiler warnings include the file and line. Each warning appears once, even when several scripts import the same helper. Warnings go to stderr and leave the exit status and JSON summary unchanged. Use `--events-ndjson` to receive each warning as a JSON event with `event` set to `warning` and the text in `message`."
+
   h2 "Pipeline stages"
 
   p "The stages run in order and all findings are reported together."
