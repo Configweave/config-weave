@@ -274,6 +274,9 @@ fn validate_reports_entry_and_shared_compiler_warnings_once() {
     let (code, stdout, stderr) = run_in(root, &["validate", ".", "--json"]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(stdout, clean);
+    let (code, _, plain) = run_in(root, &["validate", "."]);
+    assert_eq!(code, 0, "{plain}");
+    assert_eq!(plain, stderr);
     for location in ["up.jrh:4:", "shared.jrh:2:"] {
         let count = stderr
             .lines()
@@ -295,7 +298,7 @@ fn validate_reports_entry_and_shared_compiler_warnings_once() {
         .collect();
     assert_eq!(messages, stderr.lines().collect::<Vec<_>>());
 
-    let (code, _, stderr) = run_in(root, &["list", "."]);
+    let (code, _, stderr) = run_in(root, &["check", ".", "p", "--json"]);
     assert_eq!(code, 0, "{stderr}");
     assert!(stderr.is_empty(), "{stderr}");
 }
