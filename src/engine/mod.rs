@@ -91,9 +91,9 @@ pub fn execute(
 
 /// The full validation pipeline (PRD §8) beyond what `model::load`
 /// already performed: DAG construction per play and compilation of every
-/// Jarrah script against the host context. The scripts with an old file name
-/// go into `old_names`, for the caller to warn about.
-pub fn validate(pb: &Playbook, old_names: &mut old_names::OldNames) -> Vec<Diag> {
+/// Jarrah script against the host context. The caller reports
+/// warnings separately from errors.
+pub fn validate(pb: &Playbook, warnings: &mut scripts::ScriptWarnings) -> Vec<Diag> {
     let mut diags = Vec::new();
     diags.extend(validate_secrets(pb));
     for play in &pb.plays {
@@ -102,7 +102,7 @@ pub fn validate(pb: &Playbook, old_names: &mut old_names::OldNames) -> Vec<Diag>
         }
     }
     let ctx = crate::hostapi::context();
-    if let Err(ds) = scripts::compile_all(pb, &ctx, old_names) {
+    if let Err(ds) = scripts::compile_all(pb, &ctx, warnings) {
         diags.extend(ds);
     }
     diags

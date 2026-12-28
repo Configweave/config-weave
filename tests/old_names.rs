@@ -254,6 +254,52 @@ fn each_command_that_compiles_warns_one_time() {
 }
 
 #[test]
+fn validate_reports_entry_and_shared_compiler_warnings_once() {
+    let dir = fixture("jrh");
+    let root = dir.path();
+    let (code, clean, stderr) = run_in(root, &["validate", ".", "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    write(
+        root,
+        "probes/up.jrh",
+        "use shared\nuse value\nfn ready(params: Value) -> bool {\n    let unused_entry = 1\n    shared::s() == \" shared\"\n}\n",
+    );
+    write(
+        root,
+        "lib/shared.jrh",
+        "fn s() -> string {\n    let unused_helper = 2\n    \" shared\"\n}\n",
+    );
+
+    let (code, stdout, stderr) = run_in(root, &["validate", ".", "--json"]);
+    assert_eq!(code, 0, "{stderr}");
+    assert_eq!(stdout, clean);
+    for (location, name) in [("up.jrh:4:", "unused_entry"), ("shared.jrh:2:", "unused_helper")] {
+        let count = stderr
+            .lines()
+            .filter(|line| line.contains(location) && line.contains(name))
+            .count();
+        assert_eq!(count, 1, "{stderr}");
+    }
+
+    let (code, stdout, events) = run_in(root, &["validate", ".", "--json", "--events-ndjson"]);
+    assert_eq!(code, 0, "{events}");
+    assert_eq!(stdout, clean);
+    let messages: Vec<_> = events
+        .lines()
+        .map(|line| {
+            let event: Json = serde_json::from_str(line).unwrap();
+            assert_eq!(event["event"], "warning");
+            format!("warning: {}", event["message"].as_str().unwrap())
+        })
+        .collect();
+    assert_eq!(messages, stderr.lines().collect::<Vec<_>>());
+
+    let (code, _, stderr) = run_in(root, &["list", "."]);
+    assert_eq!(code, 0, "{stderr}");
+    assert!(stderr.is_empty(), "{stderr}");
+}
+
+#[test]
 fn json_on_stdout_does_not_change_and_the_warning_is_an_event() {
     let steps = |stdout: &str| {
         let report: Json = serde_json::from_str(stdout).unwrap();
