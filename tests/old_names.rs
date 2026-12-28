@@ -262,21 +262,22 @@ fn validate_reports_entry_and_shared_compiler_warnings_once() {
     write(
         root,
         "probes/up.jrh",
-        "use shared\nuse value\nfn ready(params: Value) -> bool {\n    let unused_entry = 1\n    shared::s() == \" shared\"\n}\n",
+        "use shared\nuse value\nfn ready(params: Value) -> bool {\n    \
+         if let text = shared::s() { text == \" shared\" } else { false }\n}\n",
     );
     write(
         root,
         "lib/shared.jrh",
-        "fn s() -> string {\n    let unused_helper = 2\n    \" shared\"\n}\n",
+        "fn s() -> string {\n    if let text = \" shared\" { text } else { \"\" }\n}\n",
     );
 
     let (code, stdout, stderr) = run_in(root, &["validate", ".", "--json"]);
     assert_eq!(code, 0, "{stderr}");
     assert_eq!(stdout, clean);
-    for (location, name) in [("up.jrh:4:", "unused_entry"), ("shared.jrh:2:", "unused_helper")] {
+    for location in ["up.jrh:4:", "shared.jrh:2:"] {
         let count = stderr
             .lines()
-            .filter(|line| line.contains(location) && line.contains(name))
+            .filter(|line| line.contains(location) && line.contains("[W0001]"))
             .count();
         assert_eq!(count, 1, "{stderr}");
     }

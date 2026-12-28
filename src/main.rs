@@ -408,7 +408,7 @@ fn main() -> ExitCode {
         Command::Init { dir } => match scaffold::init(dir) {
             Ok(old_manifest) => {
                 if let Some(message) = old_manifest {
-                    warn(&message, events_ndjson);
+                    warn(&message, false);
                 }
                 println!(
                     "scaffolded a playbook in {} — next: edit, then `config-weave validate {}`",
@@ -433,7 +433,7 @@ fn cmd_jrhi(outdir: Option<&std::path::Path>) -> u8 {
             let interface = dir.join(scaffold::INTERFACE);
             match old_manifest {
                 Some(message) => {
-                    warn(&message, events_ndjson);
+                    warn(&message, false);
                     println!("wrote {}", interface.display());
                 }
                 None => println!("wrote {} and jarrah.toml", interface.display()),

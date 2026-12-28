@@ -192,7 +192,7 @@ pub struct ScriptSet {
 #[derive(Default)]
 pub struct ScriptWarnings {
     pub old_names: OldNames,
-    compiler: Option<BTreeMap<(PathBuf, usize, String), String>>,
+    compiler: Option<BTreeMap<(PathBuf, u32, String), String>>,
 }
 
 impl ScriptWarnings {
@@ -224,17 +224,19 @@ impl ScriptWarnings {
                 continue;
             }
             // A helper's global offset changes with each importing script.
-            let Some((info, _)) = map.local(d.span.lo) else {
+            let Some((info, offset)) = map.local(d.span.lo) else {
                 continue;
             };
-            let offset = (d.span.lo - info.base) as usize;
+            let Some((_, source)) = sources.iter().find(|(p, _)| *p == info.path) else {
+                continue;
+            };
             let path = Path::new(&info.path);
             let file = path.canonicalize().unwrap_or_else(|_| path.to_owned());
             let message = format!("[{}] {}", d.code, d.message);
             let key = (file, offset, message.clone());
             messages.entry(key).or_insert_with(|| {
-                let source = &sources.iter().find(|(p, _)| *p == info.path).unwrap().1;
-                let line = source.bytes().take(offset).filter(|&b| b == b'\n').count() + 1;
+                let prefix = &source.as_bytes()[..offset as usize];
+                let line = prefix.iter().filter(|&&b| b == b'\n').count() + 1;
                 crate::secrets::redact::scrub(&format!("{}:{line}: {message}", path.display()))
             });
         }
@@ -427,7 +429,11 @@ fn compile_source(
     }
     match result {
         Ok(compiled) => {
-            warnings.record(&compiled.warnings, &compiled.sources, &compiled.source_map);
+            warnings.record(
+                &compiled.warnings,
+                &compiled.sources,
+                &compiled.unit.source_map,
+            );
             Some((compiled.unit, source))
         }
         Err(failure) => {
