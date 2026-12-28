@@ -141,12 +141,14 @@ config-weave validate [OPTIONS] <PLAYBOOK_DIR>
 
 `--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables; the password options are not consulted.
 
+Jarrah compiler warnings include the file and line. Each warning appears once, even when several scripts import the same helper. Warnings go to stderr and leave the exit status and JSON summary unchanged. Use `--events-ndjson` to receive each warning as a JSON event with `event` set to `warning` and the text in `message`.
+
+`validate` emits events only for warnings. Without `--json`, errors and the final count (`validation failed with N error(s)`) stay plain text on stderr.
+
 ```console
 config-weave validate ./my-playbook
 ok: playbook 'my-playbook' v0.1.0 — 2 package(s), 2 play(s), 8 step(s)
 ```
-
-A failure lists every diagnostic on stderr and ends with `validation failed with N error(s)`.
 
 Exit: 0 when clean. 2 when any stage reported an error.
 
