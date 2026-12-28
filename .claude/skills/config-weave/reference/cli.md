@@ -141,12 +141,14 @@ config-weave validate [OPTIONS] <PLAYBOOK_DIR>
 
 `--json` switches the summary to `{ok, playbook, version, packages, plays, steps, diags}`; on failure `{ok: false, diags: [{message, rendered}]}`. The names given with `--var`, `--var-file` and `--secret-var-file` count as known variables; the password options are not consulted.
 
+Jarrah compiler warnings include the file and line. Each warning appears once, even when several scripts import the same helper. Warnings go to stderr and leave the exit status and JSON summary unchanged. Use `--events-ndjson` to receive each warning as a JSON event with `event` set to `warning` and the text in `message`.
+
+`validate` emits events only for warnings. Without `--json`, errors and the final count (`validation failed with N error(s)`) stay plain text on stderr.
+
 ```console
 config-weave validate ./my-playbook
 ok: playbook 'my-playbook' v0.1.0 — 2 package(s), 2 play(s), 8 step(s)
 ```
-
-A failure lists every diagnostic on stderr and ends with `validation failed with N error(s)`.
 
 Exit: 0 when clean. 2 when any stage reported an error.
 
@@ -419,11 +421,13 @@ Schema-stable. Steps appear in declaration order whatever order they finished in
 
 ### `--events-ndjson`
 
-Accepted by `check`, `apply` and `test`. One JSON object per line on stderr while the run is in progress, each with an `event` field. It replaces the live progress line and leaves stdout to the final report. This is the whole event set.
+`check`, `apply`, `test` and `validate` accept `--events-ndjson`. Each event is one JSON object per line on stderr, with an `event` field and a `ts` timestamp in milliseconds since the Unix epoch.
 
-check/apply (each stamped with `ts`, epoch millis): `run_started` (`play`, `mode`, `steps` with `name`, `resource`, `container_path`), `gather_started` (`unique` count), `gather_finished`, `step_started` (`idx`, `name`), `step_phase` (`idx`, `name`, `phase` of `checking`, `applying`, `re-checking`, or `waiting` for a wait step), `step_waiting` (`idx`, `name`, `attempt`, `elapsed_secs`, `timeout_secs`, `error`: `null` when the probe returned false, else the scrubbed probe error; sent after every unsuccessful attempt of a wait step), `step_finished` (`idx`, `name`, `container_path`, `resource`, `status`, `message`, `duration_secs`), `step_resolved` (`idx`, `name`, `status`; a step resolved without running, such as `skipped` or `not_run`).
+`validate` emits only `warning` events, with the warning text in `message`. For `check`, `apply` and `test`, the event stream replaces the live progress line and leaves stdout to the final report.
 
-test (each stamped with `ts`, epoch millis): `run_started` (`playbook`, `groups`, `tests` list with `package`, `test`, `group` index or null for scenarios, `machine_kind`, `source`), `group_provisioning`, `instance_ready` (`group`, `label`, `machine_kind`, `source`, `attach` with the raw vmlab id), `test_started`, `phase` (`phase` of `ready`, `setup`, `gather` with `name`, `check`, `first_apply`, `second_apply`, `verify`), `log` (`context`, `stream`, `chunk` tail-truncated at 8 KiB, `truncated`), `gather_result`, `step_result`, `verify_result`, `test_finished` (`outcome`, `duration_secs`, `error`), `group_teardown` (`kept`, `handle`, `warning`), `run_finished` (`exit_code`, `passed`, `failed`, `errors`, `duration_secs`). `run_finished` is written before the stdout report. A supervisor that kills the process must remove the instances named in `instance_ready` itself.
+check/apply: `warning` (`message`), `run_started` (`play`, `mode`, `steps` with `name`, `resource`, `container_path`), `gather_started` (`unique` count), `gather_finished`, `step_started` (`idx`, `name`), `step_phase` (`idx`, `name`, `phase` of `checking`, `applying`, `re-checking`, or `waiting` for a wait step), `step_waiting` (`idx`, `name`, `attempt`, `elapsed_secs`, `timeout_secs`, `error`: `null` when the probe returned false, else the scrubbed probe error; sent after every unsuccessful attempt of a wait step), `step_finished` (`idx`, `name`, `container_path`, `resource`, `status`, `message`, `duration_secs`), `step_resolved` (`idx`, `name`, `status`, `message`; a step resolved without running, such as `skipped` or `not_run`).
+
+test: `run_started` (`playbook`, `groups`, `tests` list with `package`, `test`, `group` index or null for scenarios, `machine_kind`, `source`), `group_provisioning`, `instance_ready` (`group`, `label`, `machine_kind`, `source`, `attach` with the raw vmlab id), `test_started`, `phase` (`phase` of `ready`, `setup`, `gather` with `name`, `check`, `first_apply`, `second_apply`, `verify`), `log` (`context`, `stream`, `chunk` tail-truncated at 8 KiB, `truncated`), `gather_result`, `step_result`, `verify_result`, `test_finished` (`outcome`, `duration_secs`, `error`), `group_teardown` (`kept`, `handle`, `warning`), `run_finished` (`exit_code`, `passed`, `failed`, `errors`, `duration_secs`). `run_finished` is written before the stdout report. A supervisor that kills the process must remove the instances named in `instance_ready` itself.
 
 ### `--log-file` and `--log-level`
 
